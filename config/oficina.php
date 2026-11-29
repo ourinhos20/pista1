@@ -23,4 +23,17 @@ return [
      * Vazio = entrada do bot desligada. Use um texto longo e aleatório.
      */
     'bot_token' => env('BOT_TOKEN', ''),
+
+    /*
+     * Backup automático: todo dia de madrugada (agendador do Laravel, cron do cPanel).
+     * Guarda as últimas cópias no servidor e envia para o Google Drive da oficina, se conectado.
+     * O Google Drive precisa de um "ID do cliente OAuth" criado no Google Cloud (ver deploy/PUBLICAR-HOSTGATOR.md).
+     */
+    'backup' => [
+        'dir' => env('BACKUP_DIR', storage_path('app/backups')),
+        'keep' => (int) env('BACKUP_MANTER', 30),
+        'hour' => env('BACKUP_HORARIO', '03:00'),
+        'google_client_id' => env('GOOGLE_DRIVE_CLIENT_ID', ''),
+        'google_client_secret' => env('GOOGLE_DRIVE_CLIENT_SECRET', ''),
+    ],
 ];

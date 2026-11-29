@@ -66,6 +66,7 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 - **Sem catálogo de peças e sem controle de estoque** (foram removidos a pedido). Na compra e na OS, a peça é só uma descrição digitada.
 - **Veículo:** marca e modelo vêm do **catálogo FIPE** (`database/data/veiculos-fipe.json`, carregado pela migração; componente `resources/js/components/vehicle-picker.tsx`). O modelo já traz versão e motor; dá para digitar livre se não estiver no catálogo. Também há **cor** e **chassi** (o mecânico anota o chassi na vistoria; o balcão também pode, pelo documento). Para atualizar o catálogo: `php artisan pista1:catalogo-fipe` (precisa de internet; `--so-importar` só recarrega o arquivo).
 - **Fornecedores** ficam em Cadastros e em Compras. A ficha do fornecedor mostra o histórico de compras por mês.
+- **Backup (Sistema › Backup, só master):** todo dia às 3h (`pista1:backup`, agendado em `routes/console.php`; na HostGator precisa do cron `schedule:run`) gera um zip do banco (`app/Support/Backup.php`: SQLite por `VACUUM INTO`, MySQL exportado em PHP) e guarda as últimas 30 em `storage/app/backups`. Se o Google Drive estiver conectado (`app/Support/GoogleDrive.php`, permissão `drive.file`, chaves `GOOGLE_DRIVE_CLIENT_ID/SECRET` no `.env`), envia o zip e as fotos novas para a pasta "Pista1 Backup". A tela também tem "Fazer backup agora" e "Baixar".
 - **Compras:** a OS é escolhida numa lista (puxa as peças pedidas). Por padrão **não** lança as peças de novo na OS (já estão no orçamento); só o custo entra na margem. A mesma NF do mesmo fornecedor não entra duas vezes. A tela mostra os carros "aguardando peças" com botão Comprar.
 
 ## Visual (importante)
@@ -83,9 +84,10 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 - Não recriar cadastro público, "esqueci a senha" nem "excluir minha conta". Quem cria e redefine acessos é um sócio, na tela Usuários.
 - **Em produção há CSP com nonce:** todo `<script>` inline em Blade precisa de `nonce="{{ Vite::cspNonce() }}"`.
 - Fotos ficam em `storage/app/private`, reduzidas e sem EXIF/GPS, e só saem por rota autenticada ou pelo link secreto do orçamento.
-- Os dados de demonstração são bloqueados em produção. O primeiro sócio é criado com `php artisan pista1:criar-master`.
+- Os dados de demonstração são bloqueados em produção. O primeiro sócio é criado com `php artisan pista1:criar-master`. Senha esquecida: outro sócio redefine em Usuários; se ninguém entra, `php artisan pista1:nova-senha email` no terminal do cPanel (não há "esqueci a senha" por e-mail, decisão do dono).
 - Nunca fazer commit de `.env`, `database.sqlite` ou `deploy/saida`.
 
 ## Pendências
 - Publicar na HostGator: faltam o domínio, o endereço da oficina e o SSH liberado no cPanel.
+- Na publicação: criar o cron do backup e conectar o Google Drive da oficina (passo a passo em `deploy/PUBLICAR-HOSTGATOR.md` › Backup). O envio ao Drive só foi testado com respostas simuladas do Google.
 - Ainda não foi testado em MySQL de verdade; o primeiro `migrate` em produção vai confirmar.

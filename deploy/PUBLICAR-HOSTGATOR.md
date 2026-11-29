@@ -39,6 +39,7 @@ Pelo *Gerenciador de Arquivos* do cPanel (ou FTP):
    - `PAINEL_PATH`: um endereço secreto, só com letras, números e hífen (ex.: `p1-gestao-7k2q`). **Anote esse endereço.**
    - `OFICINA_ENDERECO` e os demais dados da oficina.
    - `BOT_TOKEN`: só se for usar o bot do WhatsApp (veja "Bot do WhatsApp" mais abaixo). Pode ficar vazio.
+   - `GOOGLE_DRIVE_CLIENT_ID` e `GOOGLE_DRIVE_CLIENT_SECRET`: para o backup ir sozinho para o Google Drive (veja "Backup" mais abaixo). Podem ficar vazios no começo.
 3. Confira que `APP_DEBUG=false`. Com `true`, um erro mostraria senhas na tela.
 
 ## 4. Instalar (pelo Terminal/SSH)
@@ -58,6 +59,18 @@ chmod 600 .env
 - Se `php` não for a versão 8.3 no terminal, use `/opt/cpanel/ea-php83/root/usr/bin/php` no lugar de `php`.
 - O comando `pista1:criar-master` pede nome, e-mail e senha do primeiro sócio. Depois de entrar no sistema, ele cria os outros acessos em **Sistema › Usuários**.
 - **Não** rode `db:seed` em produção. Os dados de demonstração são bloqueados lá de propósito.
+
+### Esqueceu a senha?
+
+- **Um sócio esqueceu:** o outro sócio entra em **Sistema › Usuários**, clica no nome dele e digita uma senha nova.
+- **Ninguém consegue entrar:** abra o **Terminal** do cPanel e rode (com o e-mail de login do sócio):
+
+```bash
+cd ~/pista1
+php artisan pista1:nova-senha socio@email.com
+```
+
+O comando pede a senha nova duas vezes, reativa o acesso e derruba as sessões abertas com a senha antiga. Só funciona para quem entra no cPanel, então guarde bem a senha da HostGator.
 
 ## 5. Testar
 
@@ -81,9 +94,37 @@ php artisan up
 
 ## Backup
 
-- Ative o backup automático da HostGator, se o plano tiver.
-- Uma vez por semana, exporte o banco em *phpMyAdmin › Exportar* e guarde o arquivo fora do servidor (Google Drive, por exemplo).
-- **Fotos das OS e dos pedidos do site** ficam em `~/pista1/storage/app/private`. Inclua essa pasta no backup (no Gerenciador de Arquivos: *Compactar* e baixar). Nunca apague essa pasta numa atualização.
+O sistema faz sozinho, **todo dia às 3h**, uma cópia completa do banco (clientes, carros, OS, orçamentos, compras e financeiro). Ele guarda as últimas 30 cópias no servidor e, se o Google Drive estiver conectado, envia cada uma para a pasta **Pista1 Backup** do Drive da oficina, junto com as fotos das OS. Tudo aparece em **Sistema › Backup** (só sócios), que também tem **Fazer backup agora** e **Baixar**.
+
+### 1. Ligar o horário automático (uma vez, no cPanel)
+
+Em **cPanel › Cron Jobs**, adicione:
+- Configuração comum: **Uma vez por minuto** (`* * * * *`);
+- Comando: `cd ~/pista1 && php artisan schedule:run > /dev/null 2>&1` (se precisar, use `/opt/cpanel/ea-php83/root/usr/bin/php` no lugar de `php`).
+
+Sem isso, o backup só acontece quando alguém clica em **Fazer backup agora**.
+
+### 2. Conectar o Google Drive (uma vez, uns 15 minutos)
+
+1. Entre em <https://console.cloud.google.com> com a **conta Google da oficina** e crie um projeto (ex.: "Pista1").
+2. Em **APIs e serviços › Biblioteca**, procure **Google Drive API** e clique em **Ativar**.
+3. Em **Tela de consentimento OAuth** (ou **Google Auth Platform**): tipo **Externo**, nome do app "Pista1 Backup" e o seu e-mail. Depois, em **Público**, clique em **Publicar app** (colocar em produção). Se ficar em "Teste", o Google derruba a conexão a cada 7 dias.
+4. Em **Credenciais › Criar credenciais › ID do cliente OAuth**: tipo **Aplicativo da Web**. Em **URIs de redirecionamento autorizados**, cole o **Endereço de retorno** que aparece em **Sistema › Backup** (algo como `https://seudominio.com.br/SEU-PAINEL_PATH/backup/google/retorno`).
+5. Copie o **ID do cliente** e a **Chave secreta do cliente** para o `.env` (`GOOGLE_DRIVE_CLIENT_ID` e `GOOGLE_DRIVE_CLIENT_SECRET`) e rode `php artisan config:cache`.
+6. No sistema, em **Sistema › Backup**, clique em **Conectar Google Drive**, entre com a conta da oficina e permita. Se o Google mostrar "app não verificado", clique em **Avançado › Acessar** (é o seu próprio sistema).
+
+O sistema só enxerga a pasta que ele mesmo cria no Drive; não lê nem mexe no resto.
+
+### Restaurar
+
+- Baixe a cópia (em **Sistema › Backup** ou no Drive, pasta `Pista1 Backup/banco`). É um `.zip` com o `banco.sql` e um `LEIA-ME.txt`.
+- No **phpMyAdmin**, escolha o banco do sistema, aba **Importar**, e envie o `banco.sql`. Isso **substitui** os dados atuais pelos da cópia.
+- As fotos ficam no Drive em `Pista1 Backup/fotos` (no nome, "/" vira "__"). Para restaurar, volte cada uma para `~/pista1/storage/app/private` com o caminho original.
+
+### Cuidados
+
+- Se o plano tiver, mantenha também o backup automático da HostGator.
+- **Nunca apague** a pasta `~/pista1/storage` numa atualização: lá ficam as fotos, as cópias e a conexão com o Drive.
 
 ## Links públicos (para divulgar)
 

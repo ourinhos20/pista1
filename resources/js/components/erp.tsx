@@ -18,19 +18,7 @@ import { STATUS, since } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import type { OsCard, OsStatus, Role, SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
-import {
-    AlertTriangle,
-    CalendarDays,
-    ChevronDown,
-    ClipboardList,
-    Lock,
-    LogOut,
-    Menu,
-    Search,
-    UserCog,
-    Users,
-    X,
-} from 'lucide-react';
+import { AlertTriangle, CalendarDays, ChevronDown, ClipboardList, Lock, LogOut, Menu, Search, UserCog, Users, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
 /* ------------------------------------------------------------------ menus */
@@ -85,7 +73,7 @@ export function menusFor(role: Role, preNew = 0): MenuGroup[] {
                 item('Sócios: aportes e retiradas', 'financeiro.partners', 'FIN020'),
             ],
         });
-        conta.items.unshift(item('Usuários e permissões', 'usuarios.index', 'SIS010'));
+        conta.items.unshift(item('Usuários e permissões', 'usuarios.index', 'SIS010'), item('Backup', 'backup.index', 'SIS030'));
     }
     groups.push(conta);
     return groups;
@@ -900,9 +888,7 @@ export function OsMobileRow({ os, when }: { os: OsCard; when?: ReactNode }) {
                     {os.mechanic ? ` · ${os.mechanic.name}` : ''}
                 </span>
             </span>
-            <span className="flex flex-col items-end gap-0.5">
-                {when ?? <Since iso={os.status_since} status={os.status} />}
-            </span>
+            <span className="flex flex-col items-end gap-0.5">{when ?? <Since iso={os.status_since} status={os.status} />}</span>
         </div>
     );
 }

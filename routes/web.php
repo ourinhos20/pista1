@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AgendarController;
 use App\Http\Controllers\AttachmentController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\BotController;
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\ClientController;
@@ -112,6 +113,14 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::get('usuarios', [UserController::class, 'index'])->name('usuarios.index');
             Route::post('usuarios', [UserController::class, 'store'])->name('usuarios.store');
             Route::put('usuarios/{user}', [UserController::class, 'update'])->name('usuarios.update');
+
+            // Backup (cópia de segurança)
+            Route::get('backup', [BackupController::class, 'index'])->name('backup.index');
+            Route::post('backup', [BackupController::class, 'run'])->middleware('throttle:6,10')->name('backup.run');
+            Route::get('backup/baixar/{file}', [BackupController::class, 'download'])->name('backup.download');
+            Route::get('backup/google', [BackupController::class, 'googleConnect'])->name('backup.google');
+            Route::get('backup/google/retorno', [BackupController::class, 'googleCallback'])->name('backup.google.callback');
+            Route::delete('backup/google', [BackupController::class, 'googleDisconnect'])->name('backup.google.disconnect');
 
             // Financeiro
             Route::get('financeiro', [FinanceController::class, 'dashboard'])->name('financeiro.index');
