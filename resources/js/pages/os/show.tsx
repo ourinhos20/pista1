@@ -977,8 +977,11 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                 },
             };
         // diagnóstico/checklist ainda aberto: concluir antes de enviar
-        if (os.status === 'diagnostico' && !os.work_done_at)
-            return { label: workLabel, run: () => (tab === workTab ? concludeWork() : goTab(workTab)) };
+        if (os.status === 'diagnostico' && !os.work_done_at) {
+            // já na aba do diagnóstico/checklist: o botão conclui e segue (no celular é o único botão, no rodapé)
+            const onWorkTab = tab === 'revisao' || tab === 'diag';
+            return onWorkTab ? { label: `${workLabel} e seguir para peças`, run: concludeWork } : { label: workLabel, run: () => goTab(workTab) };
+        }
         if (os.status === 'orcamento' && sensitive && (active.length === 0 || pendingPrice))
             return {
                 label: 'Lançar valores',
@@ -1492,7 +1495,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                         onClick={concludeWork}
                                         disabled={busy}
                                         label={`${workLabel} e seguir para peças`}
-                                        className="lg:col-span-2"
+                                        className="hidden md:flex lg:col-span-2"
                                     />
                                 )}
                             </div>
@@ -1529,7 +1532,12 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                     </Field>
                                 )}
                                 {!os.work_done_at && canInspect && (
-                                    <NextStep onClick={concludeWork} disabled={busy} label={`${workLabel} e seguir para peças`} />
+                                    <NextStep
+                                        onClick={concludeWork}
+                                        disabled={busy}
+                                        label={`${workLabel} e seguir para peças`}
+                                        className="hidden md:flex"
+                                    />
                                 )}
                             </div>
                         )}
