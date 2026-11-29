@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Force $app, $pub | Out-Null
 $excludeDirs = @('node_modules', 'vendor', '.git', '.github', '.claude', 'tests', 'deploy', 'public', '.idea', '.vscode')
 robocopy $root $app /E /NFL /NDL /NJH /NJS /NP /XD $excludeDirs /XF '.env' '.env.backup' 'database.sqlite' '*.log' '.phpunit.result.cache' | Out-Null
 # limpa caches compilados e sessões locais
-Get-ChildItem "$app\storage\framework\views", "$app\storage\framework\sessions", "$app\storage\framework\cache\data" -File -Recurse -ErrorAction SilentlyContinue |
+Get-ChildItem "$app\storage\framework\views", "$app\storage\framework\sessions", "$app\storage\framework\cache\data", "$app\storage\framework\testing" -File -Recurse -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -ne '.gitignore' } | Remove-Item -Force
 Get-ChildItem "$app\bootstrap\cache" -Filter '*.php' -ErrorAction SilentlyContinue | Remove-Item -Force
 # nada de dados locais no pacote: fotos de teste, backups e a conexão do Google Drive
