@@ -42,7 +42,7 @@ function fichasFor(role: Role): MenuGroup {
     return { label: 'Fichas', items };
 }
 
-export function menusFor(role: Role, preNew = 0): MenuGroup[] {
+export function menusFor(role: Role, preNew = 0, priceReview = 0): MenuGroup[] {
     const oficina: MenuGroup = { label: 'Oficina', items: [item('Agenda da oficina', 'mecanico.index', 'OFI010', 'F9')] };
     const conta: MenuGroup = { label: 'Sistema', items: [item('Minha conta', 'profile.edit', 'SIS020')] };
     if (role === 'mecanico') return [oficina, fichasFor(role), conta];
@@ -54,6 +54,10 @@ export function menusFor(role: Role, preNew = 0): MenuGroup[] {
             items: [
                 item('Ordens de serviço', 'os.index', 'ATD020', 'F1'),
                 { label: 'Agendamentos online', href: path('os.index') + '?origem=online&status=aguardando', code: 'ATD005', badge: preNew },
+                // orçamentos que o balcão mandou o sócio conferir
+                ...(role === 'master' || role === 'admin'
+                    ? [{ label: 'Preços para conferir', href: path('os.index') + '?status=orcamento&conferir=1', code: 'ATD006', badge: priceReview }]
+                    : []),
             ],
         },
         oficina,
@@ -64,7 +68,7 @@ export function menusFor(role: Role, preNew = 0): MenuGroup[] {
         },
         { label: 'Compras', items: [item('Compras de peças', 'compras.index', 'COM010'), item('Fornecedores', 'fornecedores.index', 'CAD020')] },
     ];
-    if (role === 'master') {
+    if (role === 'master' || role === 'admin') {
         groups.push({
             label: 'Financeiro',
             items: [
@@ -73,13 +77,14 @@ export function menusFor(role: Role, preNew = 0): MenuGroup[] {
                 item('Sócios: aportes e retiradas', 'financeiro.partners', 'FIN020'),
             ],
         });
-        conta.items.unshift(item('Usuários e permissões', 'usuarios.index', 'SIS010'), item('Backup', 'backup.index', 'SIS030'));
     }
+    // suporte (usuários, senhas e backup): só o administrador
+    if (role === 'admin') conta.items.unshift(item('Usuários e permissões', 'usuarios.index', 'SIS010'), item('Backup', 'backup.index', 'SIS030'));
     groups.push(conta);
     return groups;
 }
 
-const ROLE_LABEL: Record<Role, string> = { master: 'Master', balcao: 'Balcão', mecanico: 'Mecânico' };
+const ROLE_LABEL: Record<Role, string> = { admin: 'Administrador', master: 'Sócio', balcao: 'Balcão', mecanico: 'Mecânico' };
 
 function useShortcuts(role: Role) {
     useEffect(() => {
@@ -143,10 +148,10 @@ function isActive(current: string, href: string, dash: string) {
 }
 
 function MenuBar({ onSearch, onMore }: { onSearch: () => void; onMore: () => void }) {
-    const { auth, onlineNew: preNew } = usePage<SharedData>().props;
+    const { auth, onlineNew: preNew, priceReview = 0 } = usePage<SharedData>().props;
     const page = usePage();
     const current = page.url.split('?')[0];
-    const groups = menusFor(auth.user.role, preNew);
+    const groups = menusFor(auth.user.role, preNew, priceReview);
     const Badge = ({ n }: { n?: number }) =>
         n ? (
             <span className="ml-2 grid h-5 min-w-5 place-items-center rounded-full bg-[#d42a2a] px-1 text-[11px] font-bold text-white">{n}</span>
@@ -167,7 +172,7 @@ function MenuBar({ onSearch, onMore }: { onSearch: () => void; onMore: () => voi
                 className="hidden shrink-0 items-center gap-1.5 px-3 text-[13px] font-semibold text-zinc-200 hover:bg-white/10 md:flex lg:hidden"
             >
                 <Menu className="size-4" /> Menu
-                <Badge n={preNew} />
+                <Badge n={preNew + priceReview} />
             </button>
             <span className="hidden flex-1 md:block lg:hidden" />
             <nav className="hidden min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] lg:flex [&::-webkit-scrollbar]:hidden">
@@ -250,7 +255,7 @@ type NavItem = { label: string; icon: ReactNode; href?: string; onClick?: () => 
 
 /** Barra de navegação no rodapé (só no celular): as telas do dia a dia ao alcance do polegar. */
 function BottomNav({ onSearch, onMore }: { onSearch: () => void; onMore: () => void }) {
-    const { auth, onlineNew: preNew } = usePage<SharedData>().props;
+    const { auth, onlineNew: preNew, priceReview = 0 } = usePage<SharedData>().props;
     const current = usePage().url.split('?')[0];
     const dash = path('dashboard');
     const items: NavItem[] =
@@ -261,7 +266,7 @@ function BottomNav({ onSearch, onMore }: { onSearch: () => void; onMore: () => v
                   { label: 'Mais', icon: <Menu />, onClick: onMore },
               ]
             : [
-                  { label: 'Ordens', icon: <ClipboardList />, href: path('os.index'), badge: preNew },
+                  { label: 'Ordens', icon: <ClipboardList />, href: path('os.index'), badge: preNew + priceReview },
                   { label: 'Agenda', icon: <CalendarDays />, href: path('mecanico.index') },
                   { label: 'Clientes', icon: <Users />, href: path('clientes.index') },
                   { label: 'Mais', icon: <Menu />, onClick: onMore },
@@ -308,10 +313,10 @@ function BottomNav({ onSearch, onMore }: { onSearch: () => void; onMore: () => v
 
 /** "Mais": todas as telas do menu, agrupadas, numa gaveta que sobe do rodapé. */
 function MoreSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
-    const { auth, onlineNew: preNew } = usePage<SharedData>().props;
+    const { auth, onlineNew: preNew, priceReview = 0 } = usePage<SharedData>().props;
     const fullUrl = usePage().url;
     const current = fullUrl.split('?')[0];
-    const groups = menusFor(auth.user.role, preNew);
+    const groups = menusFor(auth.user.role, preNew, priceReview);
     const close = () => onOpenChange(false);
     const row = 'flex min-h-12 items-center gap-3 border-t border-[#eceef1] px-4 text-[15px] font-semibold first:border-t-0 dark:border-zinc-800';
 
@@ -387,7 +392,7 @@ function StatusBar() {
     const keys =
         auth.user.role === 'mecanico'
             ? 'F3 Buscar placa · F9 Agenda'
-            : `F1 Ordens · F2 Nova OS · F3 Buscar placa · F6 Clientes${auth.user.role === 'master' ? ' · F7 Financeiro' : ''} · F9 Agenda`;
+            : `F1 Ordens · F2 Nova OS · F3 Buscar placa · F6 Clientes${auth.can.master ? ' · F7 Financeiro' : ''} · F9 Agenda`;
 
     return (
         <footer className="no-print fixed inset-x-0 bottom-0 z-30 hidden h-6 items-center gap-0 border-t border-black bg-[#1a1b1e] text-[11px] text-zinc-400 md:flex">

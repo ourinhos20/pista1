@@ -30,7 +30,7 @@ class BackupTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->master = User::where('email', 'socio1@pista1.test')->first();
+        $this->master = User::where('email', 'admin@pista1.test')->first(); // backup é do administrador (suporte)
         $this->dir = sys_get_temp_dir().'/pista1-backup-teste-'.uniqid();
         config(['oficina.backup.dir' => $this->dir, 'oficina.backup.keep' => 30]);
     }
@@ -79,12 +79,12 @@ class BackupTest extends TestCase
         );
     }
 
-    public function test_so_o_socio_ve_e_baixa_os_backups(): void
+    public function test_so_o_administrador_ve_e_baixa_os_backups(): void
     {
         Backup::make();
         $name = Backup::list()[0]['name'];
 
-        foreach (['balcao@pista1.test', 'carlos@pista1.test'] as $email) {
+        foreach (['socio1@pista1.test', 'balcao@pista1.test', 'carlos@pista1.test'] as $email) {
             $this->actingAs(User::where('email', $email)->first());
             $this->get($this->p('/backup'))->assertForbidden();
             $this->post($this->p('/backup'))->assertForbidden();

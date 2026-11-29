@@ -49,10 +49,14 @@ class HandleInertiaRequests extends Middleware
                 ] : null,
                 'can' => [
                     'sensitive' => (bool) $user?->canSeeSensitive(),
+                    'admin' => (bool) $user?->isAdmin(),
                     'master' => (bool) $user?->isMaster(),
                 ],
             ],
             // agendamentos novos do site/bot que o balcão ainda não abriu (contador no menu)
+            'priceReview' => fn () => $user?->isMaster()
+                ? \App\Models\ServiceOrder::where('status', 'orcamento')->whereNotNull('price_review_at')->whereNull('price_checked_at')->count()
+                : 0,
             'onlineNew' => fn () => $user?->canSeeSensitive()
                 ? \App\Models\ServiceOrder::whereIn('origin', ['site', 'bot'])->whereNull('online_seen_at')->where('status', 'aguardando')->count()
                 : 0,

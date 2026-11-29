@@ -138,11 +138,42 @@ class OficinaAccessTest extends TestCase
         $this->assertNotNull($os->checked_in_at);
     }
 
-    public function test_so_master_acessa_usuarios_e_exclui_os(): void
+    public function test_so_master_exclui_os_e_so_o_administrador_mexe_em_usuarios(): void
     {
         $this->actingAs($this->balcao)->get($this->p('/usuarios'))->assertForbidden();
         $this->actingAs($this->balcao)->delete($this->p("/os/{$this->osCarlos->id}"))->assertForbidden();
-        $this->actingAs($this->master)->get($this->p('/usuarios'))->assertOk();
+
+        // o sócio vê tudo da oficina, mas não cria usuário nem troca senha de ninguém
+        $this->actingAs($this->master)->get($this->p('/usuarios'))->assertForbidden();
+        $this->post($this->p('/usuarios'), ['name' => 'X', 'email' => 'x@x.test', 'role' => 'admin', 'password' => 'senha1234'])->assertForbidden();
+        $this->put($this->p("/usuarios/{$this->balcao->id}"), ['name' => 'A', 'email' => $this->balcao->email, 'role' => 'balcao', 'active' => true, 'password' => 'outra1234'])->assertForbidden();
+        $this->get($this->p('/financeiro'))->assertOk();
+        $this->get($this->p('/financeiro/socios'))->assertOk();
+        $this->get($this->p('/os'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.can.admin', false)->where('auth.can.master', true));
+    }
+
+    public function test_administrador_acessa_tudo_e_cuida_dos_usuarios(): void
+    {
+        $admin = User::where('email', 'admin@pista1.test')->first();
+        $this->actingAs($admin);
+        foreach (['/os', '/mecanico', '/clientes', '/compras', '/financeiro', '/financeiro/lancamentos', '/financeiro/socios', '/usuarios', '/backup', "/os/{$this->osCarlos->id}"] as $tela) {
+            $this->get($this->p($tela))->assertOk();
+        }
+        $this->get($this->p("/os/{$this->osCarlos->id}"))->assertInertia(fn (Assert $page) => $page->has('os.costs')->has('os.total'));
+
+        // cria um sócio e redefine a senha do balcão
+        $this->post($this->p('/usuarios'), ['name' => 'Sócio Novo', 'email' => 'novo@pista1.test', 'role' => 'master', 'password' => 'senha1234'])->assertSessionHasNoErrors();
+        $this->assertSame('master', User::where('email', 'novo@pista1.test')->value('role'));
+        $this->put($this->p("/usuarios/{$this->balcao->id}"), ['name' => $this->balcao->name, 'email' => $this->balcao->email, 'role' => 'balcao', 'active' => true, 'password' => 'nova12345'])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('nova12345', $this->balcao->fresh()->password));
+
+        // não tira o próprio acesso de administrador
+        $this->put($this->p("/usuarios/{$admin->id}"), ['name' => $admin->name, 'email' => $admin->email, 'role' => 'master', 'active' => true])->assertSessionHas('error');
+        $this->assertSame('admin', $admin->fresh()->role);
+
+        // e não aparece como sócio no financeiro (não tem participação)
+        $this->assertFalse(\App\Models\Partner::where('user_id', $admin->id)->exists());
     }
 
     public function test_usuario_desativado_nao_consegue_entrar(): void

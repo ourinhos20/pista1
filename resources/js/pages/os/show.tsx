@@ -941,6 +941,12 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const v = os.vehicle;
     const active = os.items.filter((i) => i.approval !== 'recusado');
     const pendingPrice = active.some((i) => !i.unit_price);
+    // conferência dos preços pelo sócio antes de o orçamento ir ao cliente
+    const check = os.price_check;
+    const isPartner = auth.can.master;
+    const needsCheck = !!check?.required && os.status === 'orcamento' && !check.checked_at;
+    const checkRequested = !!check?.requested_at;
+    const blockedSend = needsCheck && !isPartner;
     const pendingExtras = os.items.filter((i) => i.extra && i.approval === null);
     const extrasPriced = pendingExtras.length > 0 && pendingExtras.every((i) => (i.unit_price ?? 0) > 0);
     const canInspect = !['aguardando', 'entregue', 'cancelada'].includes(os.status);
@@ -948,6 +954,15 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const setStatus = (status: OsStatus) => {
         setBusy(true);
         router.patch(route('os.status', os.id), { status }, { preserveScroll: true, onError: showError, onFinish: () => setBusy(false) });
+    };
+
+    const askCheck = () => {
+        setBusy(true);
+        router.post(route('os.price_review', os.id), {}, { preserveScroll: true, onError: showError, onFinish: () => setBusy(false) });
+    };
+    const confirmCheck = () => {
+        setBusy(true);
+        router.post(route('os.price_checked', os.id), {}, { preserveScroll: true, onError: showError, onFinish: () => setBusy(false) });
     };
 
     /** Ação principal da etapa (botão vermelho). Algumas abrem um passo antes de mudar. */
@@ -981,6 +996,10 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                     );
                 },
             };
+        if (os.status === 'orcamento' && sensitive && needsCheck) {
+            if (isPartner && checkRequested) return { label: 'Preços conferidos', run: confirmCheck };
+            if (!isPartner) return checkRequested ? null : { label: 'Enviar para o sócio conferir', run: askCheck };
+        }
         if (!next) return null;
         return { label: next.label, run: () => setStatus(next.to) };
     })();
@@ -994,12 +1013,12 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'F8') {
                 e.preventDefault();
-                window.location.href = route('os.print', [os.id, sensitive ? 'cliente' : work.print]);
+                window.location.href = route('os.print', [os.id, sensitive && !blockedSend ? 'cliente' : work.print]);
             }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [os.id, sensitive, work.print]);
+    }, [os.id, sensitive, blockedSend, work.print]);
 
     // mensagens de WhatsApp prontas para cada etapa
     const first = os.client?.name?.split(' ')[0];
@@ -1034,12 +1053,12 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
         pronto: ['Avisar que está pronto', readyText],
     };
     const waStep = sensitive ? waFor[os.status] : undefined;
-    const wa = waStep && (os.status !== 'orcamento' || active.length > 0) ? whatsapp(os.client?.phone, waStep[1]) : null;
+    const wa = waStep && (os.status !== 'orcamento' || (active.length > 0 && !blockedSend)) ? whatsapp(os.client?.phone, waStep[1]) : null;
     const waExtra = sensitive && extrasPriced && os.public_url ? whatsapp(os.client?.phone, extraText) : null;
 
     // imprime só a ficha do tipo de serviço desta OS (sem tipo definido, as duas)
     const printTypes: [string, string][] = [
-        ...(sensitive ? ([['cliente', 'Via do cliente (orçamento / OS)']] as [string, string][]) : []),
+        ...(sensitive && !blockedSend ? ([['cliente', 'Via do cliente (orçamento / OS)']] as [string, string][]) : []),
         ['entrada', 'Vistoria de entrada'],
         ...(work.diag ? ([['diagnostico', 'Ficha de diagnóstico']] as [string, string][]) : []),
         ...(work.checklist ? ([['revisao', work.checklistTitle]] as [string, string][]) : []),
@@ -1116,7 +1135,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                     {sensitive && !['entregue', 'cancelada', 'aguardando'].includes(os.status) && (
                         <Tool icon={<ShoppingCart />} label="Comprar peças" href={route('compras.index', { os: os.id })} />
                     )}
-                    {sensitive && os.public_url && ['orcamento', 'aprovacao', 'pecas', 'execucao'].includes(os.status) && (
+                    {sensitive && os.public_url && !blockedSend && ['orcamento', 'aprovacao', 'pecas', 'execucao'].includes(os.status) && (
                         <Tool
                             icon={<Link2 />}
                             label="Copiar link"
@@ -1220,13 +1239,53 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                         )}
                     </p>
                 )}
-                {sensitive && os.status === 'orcamento' && !os.rejected_at && (
-                    <p className="flex items-center gap-2 rounded-[3px] border border-violet-300 bg-violet-50 px-3 py-2 text-[13px] dark:border-violet-800 dark:bg-violet-950/40">
+                {sensitive && os.status === 'orcamento' && check?.checked_at ? (
+                    <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-green-300 bg-green-50 px-3 py-2 text-[13px] dark:border-green-800 dark:bg-green-950/40">
+                        <CircleCheck className="size-4 text-green-700" />
+                        <b>Preços conferidos</b>
+                        {check.checked_by && <span>por {check.checked_by}</span>} em {date(check.checked_at, true)}.
                         <span>
-                            O mecânico enviou o diagnóstico. Lance os valores em <b>Peças e serviços</b> e clique em <b>Orçamento no WhatsApp</b> (ou
-                            imprima a via do cliente).
+                            Pode enviar: <b>Orçamento no WhatsApp</b> ou imprima a via do cliente.
                         </span>
                     </p>
+                ) : sensitive && os.status === 'orcamento' && needsCheck && checkRequested ? (
+                    isPartner ? (
+                        <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-medium dark:border-amber-800 dark:bg-amber-950/40">
+                            <Hourglass className="size-4 shrink-0" />
+                            <span>
+                                O balcão pediu para você <b>conferir os preços</b>. Veja a aba <b>Peças e serviços</b>, ajuste o que precisar e clique
+                                em <b>Preços conferidos</b>.
+                            </span>
+                        </p>
+                    ) : (
+                        <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-medium dark:border-amber-800 dark:bg-amber-950/40">
+                            <Hourglass className="size-4 shrink-0" />
+                            <span>
+                                Aguardando o sócio conferir os preços (pedido em {date(check!.requested_at, true)}). Se mudar algum valor, envie para
+                                conferir de novo.
+                            </span>
+                        </p>
+                    )
+                ) : (
+                    sensitive &&
+                    os.status === 'orcamento' &&
+                    !os.rejected_at && (
+                        <p className="flex items-center gap-2 rounded-[3px] border border-violet-300 bg-violet-50 px-3 py-2 text-[13px] dark:border-violet-800 dark:bg-violet-950/40">
+                            <span>
+                                {blockedSend ? (
+                                    <>
+                                        O mecânico enviou o diagnóstico. Lance os valores em <b>Peças e serviços</b> e clique em{' '}
+                                        <b>Enviar para o sócio conferir</b>. Depois que ele confirmar, o orçamento vai para o cliente.
+                                    </>
+                                ) : (
+                                    <>
+                                        O mecânico enviou o diagnóstico. Lance os valores em <b>Peças e serviços</b> e clique em{' '}
+                                        <b>Orçamento no WhatsApp</b> (ou imprima a via do cliente).
+                                    </>
+                                )}
+                            </span>
+                        </p>
+                    )
                 )}
 
                 <Block

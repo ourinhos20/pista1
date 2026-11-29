@@ -29,6 +29,9 @@ return [
      * Guarda as últimas cópias no servidor e envia para o Google Drive da oficina, se conectado.
      * O Google Drive precisa de um "ID do cliente OAuth" criado no Google Cloud (ver deploy/PUBLICAR-HOSTGATOR.md).
      */
+    // o sócio confere os preços do orçamento antes de ir ao cliente (false = o balcão envia direto)
+    'conferencia_socio' => (bool) env('CONFERENCIA_SOCIO', true),
+
     'backup' => [
         'dir' => env('BACKUP_DIR', storage_path('app/backups')),
         'keep' => (int) env('BACKUP_MANTER', 30),

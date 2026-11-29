@@ -43,8 +43,8 @@ class UserController extends Controller
             'password' => ['nullable', Password::defaults()],
         ]);
 
-        if ($user->id === $request->user()->id && ($data['role'] !== 'master' || ! $data['active'])) {
-            return back()->with('error', 'Você não pode tirar o seu próprio acesso master.');
+        if ($user->id === $request->user()->id && ($data['role'] !== 'admin' || ! $data['active'])) {
+            return back()->with('error', 'Você não pode tirar o seu próprio acesso de administrador.');
         }
 
         if (empty($data['password'])) {

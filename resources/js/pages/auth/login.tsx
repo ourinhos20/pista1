@@ -87,7 +87,7 @@ export default function Login({ status }: LoginProps) {
                 </div>
 
                 {status && <div className="mt-4 text-center text-sm font-medium text-green-600">{status}</div>}
-                <p className="mt-6 text-center text-sm text-zinc-500">Esqueceu a senha? Peça a um dos sócios para redefinir.</p>
+                <p className="mt-6 text-center text-sm text-zinc-500">Esqueceu a senha? Peça ao administrador do sistema para redefinir.</p>
             </form>
         </div>
     );

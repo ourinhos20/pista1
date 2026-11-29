@@ -1,10 +1,10 @@
 import { LucideIcon } from 'lucide-react';
 
-export type Role = 'master' | 'balcao' | 'mecanico';
+export type Role = 'admin' | 'master' | 'balcao' | 'mecanico';
 
 export interface Auth {
     user: User;
-    can: { sensitive: boolean; master: boolean };
+    can: { sensitive: boolean; master: boolean; admin: boolean };
 }
 
 export interface BreadcrumbItem {
@@ -29,6 +29,7 @@ export interface SharedData {
     auth: Auth;
     flash: { success?: string | null; error?: string | null };
     onlineNew: number;
+    priceReview?: number;
     [key: string]: unknown;
 }
 
@@ -41,7 +42,17 @@ export interface User {
     [key: string]: unknown; // This allows for additional properties...
 }
 
-export type OsStatus = 'aguardando' | 'recebido' | 'diagnostico' | 'orcamento' | 'aprovacao' | 'pecas' | 'execucao' | 'pronto' | 'entregue' | 'cancelada';
+export type OsStatus =
+    | 'aguardando'
+    | 'recebido'
+    | 'diagnostico'
+    | 'orcamento'
+    | 'aprovacao'
+    | 'pecas'
+    | 'execucao'
+    | 'pronto'
+    | 'entregue'
+    | 'cancelada';
 
 export interface ClientData {
     id: number;
@@ -77,7 +88,7 @@ export type Damage = {
     note?: string | null;
     /** versão do desenho (2 = carro em 5 vistas; sem versão = desenho antigo, só de cima) */
     v?: number;
-}
+};
 
 export interface OsItem {
     id: number;
@@ -108,6 +119,7 @@ export interface OsCard {
     inspected: boolean;
     work_done?: boolean;
     online_new: boolean;
+    price_review?: boolean;
 }
 
 export interface OsEvent {
@@ -142,10 +154,19 @@ export interface OsFull extends OsCard {
     discount?: number;
     down_payment?: number;
     payment_method?: string | null;
-    payments?: { id: number; amount: number; due_date: string; paid_at: string | null; payment_method: string | null; installment: number | null; installments: number | null }[];
+    payments?: {
+        id: number;
+        amount: number;
+        due_date: string;
+        paid_at: string | null;
+        payment_method: string | null;
+        installment: number | null;
+        installments: number | null;
+    }[];
     paid_total?: number;
     billed_total?: number;
     costs?: { purchases: number };
+    price_check?: { required: boolean; requested_at: string | null; checked_at: string | null; checked_by: string | null };
 }
 
 export interface Photo {

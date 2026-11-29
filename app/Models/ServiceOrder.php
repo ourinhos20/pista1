@@ -15,7 +15,7 @@ class ServiceOrder extends Model
         'fuel_level', 'complaint', 'diagnosis', 'notes', 'damages', 'checklist', 'revision', 'discount',
         'down_payment', 'payment_method', 'approved_at', 'delivered_at',
         'approval_name', 'approval_note', 'approval_ip', 'rejected_at',
-        'origin', 'service_type', 'checked_in_at', 'inspected_at', 'inspected_by', 'work_done_at', 'online_seen_at',
+        'origin', 'service_type', 'checked_in_at', 'inspected_at', 'inspected_by', 'work_done_at', 'online_seen_at', 'price_review_at', 'price_checked_at', 'price_checked_by',
     ];
 
     protected $hidden = ['public_token'];
@@ -53,6 +53,8 @@ class ServiceOrder extends Model
             'inspected_at' => 'datetime',
             'work_done_at' => 'datetime',
             'online_seen_at' => 'datetime',
+            'price_review_at' => 'datetime',
+            'price_checked_at' => 'datetime',
             'damages' => 'array',
             'checklist' => 'array',
             'revision' => 'array',
@@ -128,6 +130,25 @@ class ServiceOrder extends Model
     public function total(): float
     {
         return max(0, round($this->subtotal() - $this->discount, 2));
+    }
+
+    public function priceChecker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'price_checked_by');
+    }
+
+    /** O orçamento ainda precisa da conferência do sócio para ir ao cliente? */
+    public function needsPriceCheck(): bool
+    {
+        return config('oficina.conferencia_socio') && $this->status === OsStatus::Orcamento && ! $this->price_checked_at;
+    }
+
+    /** O balcão mexeu nos valores depois da conferência: precisa conferir de novo. */
+    public function resetPriceCheck(User $by): void
+    {
+        if ($this->status === OsStatus::Orcamento && ! $by->isMaster() && ($this->price_checked_at || $this->price_review_at)) {
+            $this->forceFill(['price_checked_at' => null, 'price_checked_by' => null, 'price_review_at' => null])->save();
+        }
     }
 
     public function logEvent(?User $user, ?string $note = null): void

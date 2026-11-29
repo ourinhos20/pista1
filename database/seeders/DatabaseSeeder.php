@@ -27,13 +27,14 @@ class DatabaseSeeder extends Seeder
     {
         // Nunca criar usuários e dados de exemplo no servidor de produção
         if (app()->isProduction()) {
-            $this->command?->error('Dados de demonstração não são criados em produção. Use: php artisan pista1:criar-master');
+            $this->command?->error('Dados de demonstração não são criados em produção. Use: php artisan pista1:criar-admin');
 
             return;
         }
 
         $pwd = 'pista1234';
         $users = [
+            ['Administrador', 'admin@pista1.test', 'admin'],
             ['Sócio 1', 'socio1@pista1.test', 'master'],
             ['Sócio 2', 'socio2@pista1.test', 'master'],
             ['Sócio 3', 'socio3@pista1.test', 'master'],

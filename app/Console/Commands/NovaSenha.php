@@ -10,7 +10,7 @@ use Illuminate\Validation\Rules\Password;
 
 /**
  * Emergência: troca a senha de um usuário pelo terminal do servidor (cPanel).
- * Para quando nenhum sócio consegue entrar. Só quem acessa a hospedagem consegue usar.
+ * Para quando ninguém consegue entrar (nem o administrador). Só quem acessa a hospedagem consegue usar.
  *
  *   php artisan pista1:nova-senha socio@email.com
  */

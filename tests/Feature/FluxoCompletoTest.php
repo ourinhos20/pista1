@@ -111,6 +111,20 @@ class FluxoCompletoTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->post($this->p("/os/{$os->id}/itens"), ['type' => 'servico', 'description' => 'Troca do amortecedor dianteiro', 'quantity' => 1, 'unit_price' => '200'])
             ->assertSessionHasNoErrors();
+        // antes de ir ao cliente, o sócio confere os preços
+        $this->patch($this->p("/os/{$os->id}/status"), ['status' => 'aprovacao'])->assertSessionHasErrors('status');
+        $this->get($this->p("/os/{$os->id}/imprimir/cliente"))->assertForbidden();
+        $this->post($this->p("/os/{$os->id}/conferencia"))->assertSessionHasNoErrors();
+
+        $this->actingAs($socioA);
+        $this->get($this->p('/os?status=orcamento&conferir=1'))->assertInertia(fn (Assert $page) => $page
+            ->where('priceReview', 1)
+            ->where('orders', fn ($rows) => collect($rows)->contains(fn ($r) => $r['id'] === $os->id && $r['price_review'] === true)));
+        $this->post($this->p("/os/{$os->id}/conferido"))->assertSessionHasNoErrors();
+        $this->assertSame($socioA->id, $os->fresh()->price_checked_by);
+
+        $this->actingAs($balcao);
+        $this->get($this->p("/os/{$os->id}/imprimir/cliente"))->assertOk();
         $this->patch($this->p("/os/{$os->id}/status"), ['status' => 'aprovacao'])->assertSessionHasNoErrors();
         $this->assertSame(650.0, $os->fresh()->load('items')->total());
 

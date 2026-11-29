@@ -26,14 +26,22 @@ class User extends Authenticatable
     ];
 
     public const ROLES = [
-        'master' => 'Master (sócio)',
+        'admin' => 'Administrador (suporte)',
+        'master' => 'Sócio',
         'balcao' => 'Balcão',
         'mecanico' => 'Mecânico',
     ];
 
+    /** Sócio ou administrador: tudo da oficina (financeiro, custos, excluir). */
     public function isMaster(): bool
     {
-        return $this->role === 'master';
+        return in_array($this->role, ['admin', 'master'], true);
+    }
+
+    /** Administrador (suporte): além de tudo, usuários, senhas e backup. */
+    public function isAdmin(): bool
+    {
+        return $this->role === 'admin';
     }
 
     public function isMechanic(): bool
@@ -44,7 +52,7 @@ class User extends Authenticatable
     /** Pode ver CPF, telefone, endereço e valores. */
     public function canSeeSensitive(): bool
     {
-        return in_array($this->role, ['master', 'balcao'], true);
+        return in_array($this->role, ['admin', 'master', 'balcao'], true);
     }
 
     /**

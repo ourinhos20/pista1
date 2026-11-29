@@ -36,14 +36,14 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 - `config/oficina.php`: dados da oficina (telefone, endereço, termos de garantia) e o `panel_path`.
 
 ## Regras de negócio (decididas pelo dono — não mudar sem ele pedir)
-- **Perfis:** `master` (sócios: tudo, inclusive financeiro e usuários), `balcao` (atendimento) e `mecanico`.
+- **Perfis:** `admin` (administrador/suporte: tudo, mais **usuários, senhas e backup**; passa em qualquer `role:`), `master` (sócios: tudo da oficina, inclusive financeiro, custos e excluir, **menos** usuários e backup), `balcao` (atendimento) e `mecanico`. `isMaster()` vale para admin e sócio; `isAdmin()` só admin.
 - **O mecânico nunca recebe** CPF, telefone, endereço, e-mail nem valores. O cliente aparece só pelo primeiro nome. Essa filtragem acontece **no servidor**, não basta esconder na tela.
 - **Todos os mecânicos veem a agenda inteira** da oficina.
 - **Fluxo da OS (sem gargalos):**
   1. Agendado: pelo bot, pelo site (`/agendar`) ou pelo balcão. Só dados básicos (nome, telefone, carro/ano, placa opcional, tipo, relato, horário). **O agendamento já cria a OS**; cliente e carro entram no cadastro sozinhos (`app/Support/OsIntake.php`). Na Nova OS dá para achar o cliente que já veio por nome, CPF, telefone ou placa.
   2. Recebido: o balcão clica em "Cliente chegou", confere a **placa (obrigatória aqui)** e completa o cadastro. O cadastro pode ser editado a qualquer momento. Se a placa já existir, a OS passa para o carro já cadastrado.
   3. Em diagnóstico: o mecânico faz **primeiro a vistoria de entrada** (km, combustível, itens, avarias) e só depois consegue "Enviar para o balcão".
-  4. Aguardando orçamento: o balcão lança os valores e manda o link pelo WhatsApp (ou imprime a via do cliente).
+  4. Aguardando orçamento: o balcão lança os valores (margem manual, por enquanto) e clica em "Enviar para o sócio conferir". O sócio olha na própria OS (menu Atendimento › Preços para conferir), ajusta se precisar e clica em "Preços conferidos"; só então o balcão manda o link pelo WhatsApp ou imprime a via do cliente. Se o balcão mudar valor depois, precisa conferir de novo. O sócio pode enviar direto. Itens complementares na execução não passam pela conferência. Desliga com `CONFERENCIA_SOCIO=false`.
   5. Aguardando aprovação: o cliente aprova **item por item** no link. Não aprovou nada → volta para o balcão (se cobrar diagnóstico, o balcão inclui o item "Taxa de diagnóstico").
   6. Aguardando peças (opcional): ao lançar a compra ligada à OS, ela volta sozinha para execução.
   7. Em execução: item novo vira **complementar**; o cliente aprova pelo link sem parar o que já foi aprovado.
@@ -66,7 +66,7 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 - **Sem catálogo de peças e sem controle de estoque** (foram removidos a pedido). Na compra e na OS, a peça é só uma descrição digitada.
 - **Veículo:** marca e modelo vêm do **catálogo FIPE** (`database/data/veiculos-fipe.json`, carregado pela migração; componente `resources/js/components/vehicle-picker.tsx`). O modelo já traz versão e motor; dá para digitar livre se não estiver no catálogo. Também há **cor** e **chassi** (o mecânico anota o chassi na vistoria; o balcão também pode, pelo documento). Para atualizar o catálogo: `php artisan pista1:catalogo-fipe` (precisa de internet; `--so-importar` só recarrega o arquivo).
 - **Fornecedores** ficam em Cadastros e em Compras. A ficha do fornecedor mostra o histórico de compras por mês.
-- **Backup (Sistema › Backup, só master):** todo dia às 3h (`pista1:backup`, agendado em `routes/console.php`; na HostGator precisa do cron `schedule:run`) gera um zip do banco (`app/Support/Backup.php`: SQLite por `VACUUM INTO`, MySQL exportado em PHP) e guarda as últimas 30 em `storage/app/backups`. Se o Google Drive estiver conectado (`app/Support/GoogleDrive.php`, permissão `drive.file`, chaves `GOOGLE_DRIVE_CLIENT_ID/SECRET` no `.env`), envia o zip e as fotos novas para a pasta "Pista1 Backup". A tela também tem "Fazer backup agora" e "Baixar".
+- **Backup (Sistema › Backup, só admin):** todo dia às 3h (`pista1:backup`, agendado em `routes/console.php`; na HostGator precisa do cron `schedule:run`) gera um zip do banco (`app/Support/Backup.php`: SQLite por `VACUUM INTO`, MySQL exportado em PHP) e guarda as últimas 30 em `storage/app/backups`. Se o Google Drive estiver conectado (`app/Support/GoogleDrive.php`, permissão `drive.file`, chaves `GOOGLE_DRIVE_CLIENT_ID/SECRET` no `.env`), envia o zip e as fotos novas para a pasta "Pista1 Backup". A tela também tem "Fazer backup agora" e "Baixar".
 - **Compras:** a OS é escolhida numa lista (puxa as peças pedidas). Por padrão **não** lança as peças de novo na OS (já estão no orçamento); só o custo entra na margem. A mesma NF do mesmo fornecedor não entra duas vezes. A tela mostra os carros "aguardando peças" com botão Comprar.
 
 ## Visual (importante)
@@ -81,10 +81,10 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 - **As fichas A4 precisam caber em uma folha.** Confira a altura do conteúdo de `.print-sheet`: deve ser ≤ ~1047 px com largura de 794 px.
 
 ## Segurança (já configurada — manter)
-- Não recriar cadastro público, "esqueci a senha" nem "excluir minha conta". Quem cria e redefine acessos é um sócio, na tela Usuários.
+- Não recriar cadastro público, "esqueci a senha" nem "excluir minha conta". Quem cria e redefine acessos é o administrador (suporte), na tela Usuários.
 - **Em produção há CSP com nonce:** todo `<script>` inline em Blade precisa de `nonce="{{ Vite::cspNonce() }}"`.
 - Fotos ficam em `storage/app/private`, reduzidas e sem EXIF/GPS, e só saem por rota autenticada ou pelo link secreto do orçamento.
-- Os dados de demonstração são bloqueados em produção. O primeiro sócio é criado com `php artisan pista1:criar-master`. Senha esquecida: outro sócio redefine em Usuários; se ninguém entra, `php artisan pista1:nova-senha email` no terminal do cPanel (não há "esqueci a senha" por e-mail, decisão do dono).
+- Os dados de demonstração são bloqueados em produção. O primeiro acesso é o administrador, criado com `php artisan pista1:criar-admin` (ele cria os sócios em Usuários). Senha esquecida: o administrador redefine em Usuários; se o administrador não entra, `php artisan pista1:nova-senha email` no terminal do cPanel (não há "esqueci a senha" por e-mail, decisão do dono).
 - Nunca fazer commit de `.env`, `database.sqlite` ou `deploy/saida`.
 
 ## Pendências

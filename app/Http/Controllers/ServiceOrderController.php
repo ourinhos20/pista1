@@ -61,6 +61,9 @@ class ServiceOrderController extends Controller
         } elseif ($status !== 'todas') {
             $query->where('status', $status);
         }
+        if ($request->boolean('conferir')) {
+            $query->where('status', OsStatus::Orcamento)->whereNotNull('price_review_at')->whereNull('price_checked_at');
+        }
         if ($origem === 'online') {
             $query->whereIn('origin', ['site', 'bot']);
         } elseif (in_array($origem, ['balcao', 'site', 'bot'], true)) {
@@ -86,7 +89,7 @@ class ServiceOrderController extends Controller
 
         return Inertia::render('os/index', [
             'orders' => $query->limit(100)->get()->map(fn ($os) => OsPresenter::card($os, $user)),
-            'filters' => ['status' => $status ?: 'abertas', 'q' => $q, 'origem' => $origem],
+            'filters' => ['status' => $status ?: 'abertas', 'q' => $q, 'origem' => $origem, 'conferir' => $request->boolean('conferir')],
             'today' => $today,
         ]);
     }
@@ -349,12 +352,9 @@ class ServiceOrderController extends Controller
                 $fail('Conclua o diagnóstico (ou o checklist) antes de enviar para o balcão.');
             }
             if ($new === OsStatus::Aprovacao) {
-                $active = $os->items->where('approval', '!=', 'recusado');
-                if ($active->isEmpty()) {
-                    $fail('Inclua as peças e serviços antes de enviar o orçamento.');
-                }
-                if ($active->contains(fn ($i) => $i->unit_price <= 0)) {
-                    $fail('Há itens sem valor. Lance todos os valores antes de enviar o orçamento.');
+                $this->assertPriced($os, $fail);
+                if ($os->needsPriceCheck()) {
+                    $fail('O sócio precisa conferir os preços antes de o orçamento ir para o cliente.');
                 }
             }
         }
@@ -393,6 +393,43 @@ class ServiceOrderController extends Controller
     }
 
     /** Exclui várias OS marcadas na lista (só sócios). */
+    private function assertPriced(ServiceOrder $os, callable $fail): void
+    {
+        $active = $os->items->where('approval', '!=', 'recusado');
+        if ($active->isEmpty()) {
+            $fail('Inclua as peças e serviços antes de enviar o orçamento.');
+        }
+        if ($active->contains(fn ($i) => $i->unit_price <= 0)) {
+            $fail('Há itens sem valor. Lance todos os valores antes de enviar o orçamento.');
+        }
+    }
+
+    /** Balcão: "Enviar para o sócio conferir" depois de lançar os valores. */
+    public function askPriceCheck(Request $request, ServiceOrder $os): RedirectResponse
+    {
+        abort_unless($os->status === OsStatus::Orcamento, 422, 'A conferência é feita no orçamento.');
+        $os->loadMissing('items');
+        $this->assertPriced($os, fn (string $msg) => throw ValidationException::withMessages(['status' => $msg]));
+
+        $os->forceFill(['price_review_at' => now(), 'price_checked_at' => null, 'price_checked_by' => null])->save();
+        $os->logEvent($request->user(), 'Pediu ao sócio para conferir os preços');
+
+        return back()->with('success', 'Enviado para o sócio conferir. Quando ele confirmar, o orçamento pode ir para o cliente.');
+    }
+
+    /** Sócio: "Preços conferidos" (ajustou o que precisava direto nos itens). */
+    public function priceChecked(Request $request, ServiceOrder $os): RedirectResponse
+    {
+        abort_unless($os->status === OsStatus::Orcamento, 422, 'A conferência é feita no orçamento.');
+        $os->loadMissing('items');
+        $this->assertPriced($os, fn (string $msg) => throw ValidationException::withMessages(['status' => $msg]));
+
+        $os->forceFill(['price_review_at' => $os->price_review_at ?? now(), 'price_checked_at' => now(), 'price_checked_by' => $request->user()->id])->save();
+        $os->logEvent($request->user(), 'Preços conferidos pelo sócio: pode enviar ao cliente');
+
+        return back()->with('success', 'Preços conferidos. O balcão já pode enviar o orçamento ao cliente.');
+    }
+
     public function destroyMany(Request $request): RedirectResponse
     {
         $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:200'], 'ids.*' => ['integer']])['ids'];
@@ -444,6 +481,8 @@ class ServiceOrderController extends Controller
         $mechanicTypes = ['entrada', 'diagnostico', 'revisao'];
         abort_unless(in_array($tipo, ['cliente', 'entrada', 'diagnostico', 'revisao'], true), 404);
         abort_if(! $user->canSeeSensitive() && ! in_array($tipo, $mechanicTypes, true), 403);
+        // a via do cliente só sai depois da conferência dos preços (o sócio imprime quando quiser)
+        abort_if($tipo === 'cliente' && ! $user->isMaster() && $os->needsPriceCheck(), 403, 'O sócio precisa conferir os preços antes de imprimir a via do cliente.');
 
         return Inertia::render('print/'.$tipo, [
             'os' => OsPresenter::full($os, $user),

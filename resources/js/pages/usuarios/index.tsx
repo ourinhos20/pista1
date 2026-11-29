@@ -12,7 +12,8 @@ type U = { id: number; name: string; email: string; role: Role; active: boolean 
 type R = { value: Role; label: string };
 
 const ROLE_HELP: Record<Role, string> = {
-    master: 'Vê tudo, inclusive valores e usuários.',
+    admin: 'Suporte: tudo, mais usuários, senhas e backup.',
+    master: 'Sócio: tudo da oficina, inclusive valores e financeiro. Não mexe em usuários nem backup.',
     balcao: 'Clientes, OS, valores, orçamentos e impressão.',
     mecanico: 'Agenda e fichas. Não vê CPF, telefone nem valores.',
 };
@@ -97,7 +98,11 @@ export default function Usuarios({ users, roles }: { users: U[]; roles: R[] }) {
                 <span
                     className={cn(
                         'rounded-[2px] px-1.5 py-0.5 text-[11px] font-bold uppercase',
-                        r.role === 'master' ? 'bg-zinc-900 text-white' : 'bg-zinc-200 dark:bg-zinc-700',
+                        r.role === 'admin'
+                            ? 'bg-[#d42a2a] text-white'
+                            : r.role === 'master'
+                              ? 'bg-zinc-900 text-white'
+                              : 'bg-zinc-200 dark:bg-zinc-700',
                     )}
                 >
                     {label(r.role)}

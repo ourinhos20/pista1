@@ -48,7 +48,7 @@ Pelo *Gerenciador de Arquivos* do cPanel (ou FTP):
 cd ~/pista1
 php artisan key:generate --force
 php artisan migrate --force
-php artisan pista1:criar-master
+php artisan pista1:criar-admin
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
@@ -57,13 +57,15 @@ chmod 600 .env
 ```
 
 - Se `php` não for a versão 8.3 no terminal, use `/opt/cpanel/ea-php83/root/usr/bin/php` no lugar de `php`.
-- O comando `pista1:criar-master` pede nome, e-mail e senha do primeiro sócio. Depois de entrar no sistema, ele cria os outros acessos em **Sistema › Usuários**.
+- O comando `pista1:criar-admin` cria o **administrador (suporte)**: o único que mexe em usuários, senhas e backup, e que também vê tudo da oficina.
+- Entre no sistema com ele e, em **Sistema › Usuários**, crie os sócios (perfil **Sócio**), o balcão e os mecânicos. Depois, em **Financeiro › Sócios**, cadastre cada sócio com a participação (%) e ligue ao usuário dele.
+- O sócio vê tudo da oficina (OS, valores, financeiro, excluir), mas **não** entra em Usuários nem em Backup.
 - **Não** rode `db:seed` em produção. Os dados de demonstração são bloqueados lá de propósito.
 
 ### Esqueceu a senha?
 
-- **Um sócio esqueceu:** o outro sócio entra em **Sistema › Usuários**, clica no nome dele e digita uma senha nova.
-- **Ninguém consegue entrar:** abra o **Terminal** do cPanel e rode (com o e-mail de login do sócio):
+- **Alguém esqueceu:** o administrador entra em **Sistema › Usuários**, clica no nome da pessoa e digita uma senha nova.
+- **O administrador esqueceu:** abra o **Terminal** do cPanel e rode (com o e-mail de login dele):
 
 ```bash
 cd ~/pista1
@@ -94,7 +96,7 @@ php artisan up
 
 ## Backup
 
-O sistema faz sozinho, **todo dia às 3h**, uma cópia completa do banco (clientes, carros, OS, orçamentos, compras e financeiro). Ele guarda as últimas 30 cópias no servidor e, se o Google Drive estiver conectado, envia cada uma para a pasta **Pista1 Backup** do Drive da oficina, junto com as fotos das OS. Tudo aparece em **Sistema › Backup** (só sócios), que também tem **Fazer backup agora** e **Baixar**.
+O sistema faz sozinho, **todo dia às 3h**, uma cópia completa do banco (clientes, carros, OS, orçamentos, compras e financeiro). Ele guarda as últimas 30 cópias no servidor e, se o Google Drive estiver conectado, envia cada uma para a pasta **Pista1 Backup** do Drive da oficina, junto com as fotos das OS. Tudo aparece em **Sistema › Backup** (só o administrador), que também tem **Fazer backup agora** e **Baixar**.
 
 ### 1. Ligar o horário automático (uma vez, no cPanel)
 
@@ -147,7 +149,7 @@ Com `BOT_TOKEN` vazio, esse endereço fica desligado.
 
 ## Segurança já configurada no sistema
 
-- O sistema fica escondido em `PAINEL_PATH`. Não há cadastro público nem "esqueci a senha": só um sócio cria e redefine acessos.
+- O sistema fica escondido em `PAINEL_PATH`. Não há cadastro público nem "esqueci a senha": só o administrador cria e redefine acessos.
 - Login limitado a 5 tentativas por e-mail. A sessão cai se a senha for trocada ou se o usuário for desativado.
 - Senhas com no mínimo 8 caracteres, com letras e números.
 - O mecânico não recebe CPF, telefone, endereço nem valores (o filtro é feito no servidor).

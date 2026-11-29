@@ -36,6 +36,9 @@ class ServiceOrderItemController extends Controller
         ]);
         $extra = in_array($os->status, [OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto], true);
         $os->items()->create([...$data, 'extra' => $extra]);
+        if ($user->canSeeSensitive()) {
+            $os->resetPriceCheck($user);
+        }
 
         if ($user->isMechanic() || $extra) {
             $os->logEvent($user, ($extra ? 'Item complementar (precisa de aprovação do cliente): ' : 'Pediu: ').$data['description']);
@@ -48,6 +51,9 @@ class ServiceOrderItemController extends Controller
     {
         abort_unless($item->service_order_id === $os->id, 404);
         $item->update($request->validate($this->rules(true)));
+        if ($item->wasChanged()) {
+            $os->resetPriceCheck($request->user());
+        }
 
         return back()->with('success', 'Item atualizado.');
     }
@@ -65,10 +71,11 @@ class ServiceOrderItemController extends Controller
         return back();
     }
 
-    public function destroy(ServiceOrder $os, ServiceOrderItem $item): RedirectResponse
+    public function destroy(Request $request, ServiceOrder $os, ServiceOrderItem $item): RedirectResponse
     {
         abort_unless($item->service_order_id === $os->id, 404);
         $item->delete();
+        $os->resetPriceCheck($request->user());
 
         return back()->with('success', 'Item removido.');
     }

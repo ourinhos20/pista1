@@ -79,6 +79,7 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::patch('os/{os}', [ServiceOrderController::class, 'update'])->name('os.update');
             Route::put('os/{os}/cadastro', [ServiceOrderController::class, 'cadastro'])->name('os.cadastro');
             Route::post('os/{os}/chegou', [ServiceOrderController::class, 'checkin'])->name('os.checkin');
+            Route::post('os/{os}/conferencia', [ServiceOrderController::class, 'askPriceCheck'])->name('os.price_review');
             Route::patch('os/{os}/itens/{item}/aprovacao', [ServiceOrderItemController::class, 'approval'])->name('os.items.approval');
             Route::get('clientes/buscar', [ClientController::class, 'lookup'])->name('clientes.lookup');
             Route::put('os/{os}/itens/{item}', [ServiceOrderItemController::class, 'update'])->name('os.items.update');
@@ -104,12 +105,8 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::put('veiculos/{vehicle}', [VehicleController::class, 'update'])->name('veiculos.update');
         });
 
-        // Somente master (sócios)
-        Route::middleware('role:master')->group(function () {
-            Route::delete('os', [ServiceOrderController::class, 'destroyMany'])->name('os.destroy_many');
-            Route::delete('clientes', [ClientController::class, 'destroyMany'])->name('clientes.destroy_many');
-            Route::delete('fornecedores', [SupplierController::class, 'destroyMany'])->name('fornecedores.destroy_many');
-            Route::delete('os/{os}', [ServiceOrderController::class, 'destroy'])->name('os.destroy');
+        // Administrador (suporte): usuários, senhas e backup. Os sócios não entram aqui.
+        Route::middleware('role:admin')->group(function () {
             Route::get('usuarios', [UserController::class, 'index'])->name('usuarios.index');
             Route::post('usuarios', [UserController::class, 'store'])->name('usuarios.store');
             Route::put('usuarios/{user}', [UserController::class, 'update'])->name('usuarios.update');
@@ -121,6 +118,15 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::get('backup/google', [BackupController::class, 'googleConnect'])->name('backup.google');
             Route::get('backup/google/retorno', [BackupController::class, 'googleCallback'])->name('backup.google.callback');
             Route::delete('backup/google', [BackupController::class, 'googleDisconnect'])->name('backup.google.disconnect');
+        });
+
+        // Sócios (e o administrador)
+        Route::middleware('role:master')->group(function () {
+            Route::delete('os', [ServiceOrderController::class, 'destroyMany'])->name('os.destroy_many');
+            Route::delete('clientes', [ClientController::class, 'destroyMany'])->name('clientes.destroy_many');
+            Route::delete('fornecedores', [SupplierController::class, 'destroyMany'])->name('fornecedores.destroy_many');
+            Route::delete('os/{os}', [ServiceOrderController::class, 'destroy'])->name('os.destroy');
+            Route::post('os/{os}/conferido', [ServiceOrderController::class, 'priceChecked'])->name('os.price_checked');
 
             // Financeiro
             Route::get('financeiro', [FinanceController::class, 'dashboard'])->name('financeiro.index');
