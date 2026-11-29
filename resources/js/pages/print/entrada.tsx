@@ -65,7 +65,7 @@ export default function PrintEntrada({ os, shop }: { os: OsFull; shop: Shop }) {
                     ))}
                 </div>
                 <div className="text-black">
-                    <CarDiagramSvg damages={os.damages} className="mx-auto max-h-[60mm]" />
+                    <CarDiagramSvg damages={os.damages} className="mx-auto max-h-[64mm]" />
                 </div>
                 <div className="mt-2 text-[12px]">
                     <DamageLegend damages={os.damages} />

@@ -398,7 +398,7 @@ export default function Compras({
                 )}
                 <Block title="Filtros">
                     <form
-                        className="grid items-end gap-2 sm:grid-cols-[160px_280px_1fr_auto]"
+                        className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-[200px_260px_1fr_auto]"
                         onSubmit={(e) => {
                             e.preventDefault();
                             go({ q });

@@ -124,7 +124,7 @@ function UserMenu() {
                 <span className="grid size-8 place-items-center rounded-lg bg-[#d42a2a] text-[14px] font-bold text-white md:size-6 md:rounded-md md:text-[11px]">
                     {auth.user.name.slice(0, 1)}
                 </span>
-                <span className="hidden max-w-32 truncate lg:inline">{auth.user.name}</span>
+                <span className="hidden max-w-32 truncate xl:inline">{auth.user.name}</span>
                 <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 rounded-lg">
@@ -189,7 +189,7 @@ function MenuBar({ onSearch, onMore }: { onSearch: () => void; onMore: () => voi
                         <DropdownMenu key={g.label}>
                             <DropdownMenuTrigger
                                 className={cn(
-                                    'flex shrink-0 items-center gap-1 px-2.5 text-[13px] font-medium outline-none hover:bg-white/10 data-[state=open]:bg-white/10 lg:px-3.5',
+                                    'flex shrink-0 items-center gap-1 px-2 text-[13px] font-medium outline-none hover:bg-white/10 data-[state=open]:bg-white/10 xl:px-3.5',
                                     active ? 'text-white shadow-[inset_0_-3px_0_#d42a2a]' : 'text-zinc-300',
                                 )}
                             >
@@ -202,13 +202,11 @@ function MenuBar({ onSearch, onMore }: { onSearch: () => void; onMore: () => voi
                                     <DropdownMenuItem key={i.href} asChild className="h-9 rounded-md text-[13px]">
                                         {i.newTab ? (
                                             <a href={i.href} className="flex w-full items-center">
-                                                <span className="text-muted-foreground w-14 font-mono text-[11px]">{i.code}</span>
                                                 <span className="flex-1">{i.label}</span>
                                                 <span className="text-muted-foreground ml-4 text-[10px]">em branco</span>
                                             </a>
                                         ) : (
                                             <Link href={i.href} className="flex w-full items-center">
-                                                <span className="text-muted-foreground w-14 font-mono text-[11px]">{i.code}</span>
                                                 <span className="flex-1">{i.label}</span>
                                                 <Badge n={i.badge} />
                                                 {i.key && (
@@ -227,7 +225,7 @@ function MenuBar({ onSearch, onMore }: { onSearch: () => void; onMore: () => voi
             </nav>
 
             <div className="hidden shrink-0 items-center px-2 md:flex lg:px-3">
-                <PlateSearch compact className="sm:w-32 lg:w-56" />
+                <PlateSearch compact className="sm:w-32 xl:w-56" />
             </div>
             {/* celular: a busca abre numa faixa larga logo abaixo */}
             <button
@@ -357,7 +355,6 @@ function MoreSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: bo
                                                     {i.badge}
                                                 </span>
                                             )}
-                                            <span className="font-mono text-[11px] font-semibold text-zinc-500">{i.code}</span>
                                         </>
                                     );
                                     return i.newTab ? (
@@ -437,7 +434,6 @@ export function ErpLayout({ title, code, toolbar, children }: { title: string; c
                 <div className="flex flex-col gap-3 px-4 pt-5 pb-3 md:min-h-11 md:flex-row md:flex-wrap md:items-center md:gap-x-4 md:gap-y-2 md:px-4 md:py-1.5">
                     <h1 className="flex min-w-0 items-center gap-2.5">
                         <span className="hidden h-5 w-1 shrink-0 rounded-full bg-[#d42a2a] md:block" />
-                        {code && <span className="text-muted-foreground hidden font-mono text-[11px] md:inline">{code}</span>}
                         <span className="text-[22px] leading-tight font-extrabold tracking-tight md:truncate md:text-[15px] md:font-bold">
                             {title}
                         </span>
@@ -563,7 +559,7 @@ export function Block({
 
 export function Field({ label, children, className, error }: { label: string; children: ReactNode; className?: string; error?: string }) {
     return (
-        <label className={cn('grid min-w-0 content-start gap-1', className)}>
+        <label className={cn('grid min-w-0 grid-cols-1 content-start gap-1 [&_input]:min-w-0 [&_select]:min-w-0', className)}>
             <span className="text-[11px] font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400">{label}</span>
             {children}
             {error && <span className="text-[12px] font-medium text-red-600">{error}</span>}
@@ -887,7 +883,8 @@ export function Placa({ value, big = false }: { value?: string | null; big?: boo
 export function OsMobileRow({ os, when }: { os: OsCard; when?: ReactNode }) {
     return (
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
-            <span className="flex min-w-0 items-center gap-2">
+            {/* placa, nº e etiquetas quebram linha se não couberem (não passam por baixo do selo da etapa) */}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 {os.vehicle?.plate ? <Placa value={os.vehicle.plate} /> : <span className="text-[12px] font-semibold text-zinc-500">sem placa</span>}
                 <b className="text-[12px] text-zinc-600 tabular-nums">{os.number}</b>
                 <OriginTag origin={os.origin} />

@@ -69,13 +69,14 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 - **Compras:** a OS é escolhida numa lista (puxa as peças pedidas). Por padrão **não** lança as peças de novo na OS (já estão no orçamento); só o custo entra na margem. A mesma NF do mesmo fornecedor não entra duas vezes. A tela mostra os carros "aguardando peças" com botão Comprar.
 
 ## Visual (importante)
-- Estilo **ERP**, como Consinco/Bluesoft: barra de menus, código da tela (ATD001, FIN010…), barra de ferramentas com teclas F, grades densas, barra de status.
+- Estilo **ERP**, como Consinco/Bluesoft: barra de menus, barra de ferramentas com teclas F, grades densas, barra de status. **Sem códigos de tela** (ATD030 etc.) à vista: o dono quer simples e prático.
 - O dono **não quer** "dashboard genérico com cara de IA": nada de cartões grandes, saudações ou gradientes.
 - Cores: preto `#0f1012`, branco e cinza, vermelho `#d42a2a` só para ações e alertas. Fonte Inter.
 - **Modo claro é o padrão** (`resources/js/hooks/use-appearance.tsx`, chave `pista1-aparencia`). Escuro só se a pessoa escolher em Minha conta › Aparência.
 - No celular do mecânico: botões grandes, ação principal no rodapé.
 - Navegação: computador = barra de menus no topo; **tablet** (768–1023 px) = botão **Menu** no topo que abre a lista completa; **celular** = barra no rodapé (Ordens, Agenda, Clientes, Mais).
 - **Sequência** na OS (recebido/diagnóstico, para todos os perfis): 1 Vistoria → 2 Diagnóstico/Checklist ("Concluir" grava `work_done_at`) → 3 Peças → 4 Fotos (opcional). Abas seguintes ficam apagadas e bloqueadas; o envio ao balcão exige vistoria e etapa 2 concluídas.
+- **Avarias da lataria:** desenho técnico só em linhas (`public/images/vistoria-carro.webp`, 5 vistas recortadas da imagem que o dono mandou: os dois lados em cima; traseira, vista de cima e frente embaixo) em `resources/js/components/car-diagram.tsx`. Cada marca guarda a versão do desenho (`v: 3`); marcas antigas continuam no desenho em que foram feitas (sem `v` = só de cima; `v: 2` = 5 vistas desenhadas), para não mudarem de lugar. No celular o desenho fica maior e arrasta para o lado.
 - **As fichas A4 precisam caber em uma folha.** Confira a altura do conteúdo de `.print-sheet`: deve ser ≤ ~1047 px com largura de 794 px.
 
 ## Segurança (já configurada — manter)

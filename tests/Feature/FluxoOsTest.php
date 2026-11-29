@@ -135,13 +135,14 @@ class FluxoOsTest extends TestCase
         $this->patch($this->p("/os/{$os->id}/vistoria"), ['fuel_level' => 2])->assertSessionHasErrors('km_in');
         $this->patch($this->p("/os/{$os->id}/vistoria"), [
             'km_in' => 118000, 'fuel_level' => 2, 'checklist' => ['estepe' => true], 'chassis' => '9bwzzz377vt004251',
-            'damages' => [['x' => 10, 'y' => 20, 'type' => 'risco']],
+            'damages' => [['x' => 10, 'y' => 20, 'type' => 'risco', 'v' => 3]],
         ])->assertSessionHasNoErrors();
 
         $os->refresh();
         $this->assertNotNull($os->inspected_at);
         $this->assertSame($this->carlos->id, $os->inspected_by);
         $this->assertCount(1, $os->damages);
+        $this->assertSame(3, $os->damages[0]['v'] ?? null); // marca no desenho técnico (5 vistas)
         $this->assertSame(118000, $os->vehicle->fresh()->km);
         // o mecânico anota o chassi na vistoria
         $this->assertSame('9BWZZZ377VT004251', $os->vehicle->fresh()->chassis);

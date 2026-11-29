@@ -170,7 +170,7 @@ export default function Lancamentos({ entries, totals, filters, ...options }: Pr
             <div className="grid gap-2 md:gap-3">
                 <Block title="Filtros">
                     <form
-                        className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-[150px_150px_220px_220px_1fr_auto]"
+                        className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-[200px_170px_200px_200px_1fr_auto]"
                         onSubmit={(e) => {
                             e.preventDefault();
                             apply({});

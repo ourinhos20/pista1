@@ -241,6 +241,7 @@ class ServiceOrderController extends Controller
             'damages.*.y' => ['required', 'numeric', 'between:0,100'],
             'damages.*.type' => ['required', Rule::in(['risco', 'amassado', 'quebrado', 'falta'])],
             'damages.*.note' => ['nullable', 'string', 'max:120'],
+            'damages.*.v' => ['nullable', 'integer', 'in:2,3'],
             'chassis' => ['nullable', 'string', 'max:20'],
         ], ['km_in.required' => 'Informe o km do painel.', 'fuel_level.required' => 'Marque o nível de combustível.'], ['km_in' => 'km']);
 

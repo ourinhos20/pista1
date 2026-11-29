@@ -75,6 +75,8 @@ export type Damage = {
     y: number;
     type: DamageType;
     note?: string | null;
+    /** versão do desenho (2 = carro em 5 vistas; sem versão = desenho antigo, só de cima) */
+    v?: number;
 }
 
 export interface OsItem {
