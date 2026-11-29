@@ -58,7 +58,7 @@ class PurchaseController extends Controller
     private function openOrders(): array
     {
         return ServiceOrder::with(['items', 'client', 'vehicle'])
-            ->whereIn('status', [OsStatus::Recebido, OsStatus::Diagnostico, OsStatus::Orcamento, OsStatus::Aprovacao, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto])
+            ->whereIn('status', [OsStatus::Recebido, OsStatus::Diagnostico, OsStatus::Orcamento, OsStatus::Aprovacao, OsStatus::Pagamento, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto])
             ->orderByRaw("case when status = 'pecas' then 0 else 1 end")->latest('id')->limit(200)->get()
             ->map(fn (ServiceOrder $os) => [
                 'id' => $os->id,
@@ -140,7 +140,7 @@ class PurchaseController extends Controller
                         'quantity' => $i['quantity'],
                         'unit_price' => $i['sale_price'] ?? 0,
                         // depois do orçamento aprovado, peça nova é complemento: o cliente aprova pelo link
-                        'extra' => in_array($os->status, [\App\Enums\OsStatus::Pecas, \App\Enums\OsStatus::Execucao, \App\Enums\OsStatus::Pronto], true),
+                        'extra' => in_array($os->status, [\App\Enums\OsStatus::Pagamento, \App\Enums\OsStatus::Pecas, \App\Enums\OsStatus::Execucao, \App\Enums\OsStatus::Pronto], true),
                     ]);
                 }
             }

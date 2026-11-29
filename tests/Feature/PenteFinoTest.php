@@ -114,11 +114,41 @@ class PenteFinoTest extends TestCase
         }
         $this->assertSame(0, FinanceEntry::where('service_order_id', $this->os->id)->count());
 
-        // aprovado: volta para o mecânico e o balcão já lança o sinal
-        $this->os->forceFill(['status' => OsStatus::Execucao])->save();
+        // aprovado: aguardando pagamento; o sinal lançado libera o carro para o mecânico
+        $this->os->forceFill(['status' => OsStatus::Pagamento])->save();
         $this->actingAs($this->balcao)->post($this->p("/os/{$this->os->id}/pagamentos"), ['amount' => '100', 'payment_method' => 'pix', 'received' => true])
             ->assertSessionHasNoErrors();
         $this->assertSame(1, FinanceEntry::where('service_order_id', $this->os->id)->count());
+        $this->assertSame(OsStatus::Execucao, $this->os->fresh()->status);
+        $this->assertTrue($this->os->events()->where('note', 'Pagamento confirmado: liberado para o mecânico')->exists());
+
+        // depois disso, mais pagamentos não mudam a etapa
+        $this->actingAs($this->balcao)->post($this->p("/os/{$this->os->id}/pagamentos"), ['amount' => '50', 'payment_method' => 'link', 'received' => true])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(OsStatus::Execucao, $this->os->fresh()->status);
+    }
+
+    public function test_aguardando_pagamento_segura_o_mecanico_ate_o_sinal(): void
+    {
+        $this->os->items()->update(['unit_price' => 100, 'approval' => null]);
+        $this->os->forceFill(['status' => OsStatus::Aprovacao])->save();
+
+        // "Cliente aprovou tudo" no balcão: vai para Aguardando pagamento, não para o mecânico
+        $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'pagamento'])->assertSessionHasNoErrors();
+        $this->assertSame(OsStatus::Pagamento, $this->os->fresh()->status);
+        $this->assertSame(0, $this->os->items()->whereNull('approval')->count());
+
+        // o balcão não pula o pagamento; o mecânico também não
+        $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'execucao'])->assertSessionHasErrors('status');
+        $this->actingAs($this->mecanico)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'pronto'])->assertSessionHasErrors('status');
+
+        // o mecânico vê só o aviso, sem o link nem valores
+        $this->actingAs($this->mecanico)->get($this->p("/os/{$this->os->id}"))
+            ->assertInertia(fn (Assert $page) => $page->where('os.status', 'pagamento')->missing('os.payment_link')->missing('os.total'));
+
+        // o sócio pode liberar sem pagamento (fica no histórico)
+        $this->actingAs($this->socio)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'execucao'])->assertSessionHasNoErrors();
+        $this->assertSame(OsStatus::Execucao, $this->os->fresh()->status);
     }
 
     public function test_pagamento_no_ultimo_dia_do_mes_entra_no_mes(): void

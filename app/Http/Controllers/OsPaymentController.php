@@ -31,7 +31,7 @@ class OsPaymentController extends Controller
         ], ['amount.gt' => 'Informe um valor maior que zero.'], ['amount' => 'valor', 'payment_method' => 'forma de pagamento']);
 
         // etapa financeira: depois que o cliente aprovou o orçamento (o sócio pode lançar a qualquer momento)
-        if (! $request->user()->isMaster() && ! in_array($os->status, [OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto, OsStatus::Entregue], true)) {
+        if (! $request->user()->isMaster() && ! in_array($os->status, OsStatus::approved(), true)) {
             throw ValidationException::withMessages(['amount' => 'O pagamento é lançado depois que o cliente aprovar o orçamento.']);
         }
 
@@ -58,7 +58,30 @@ class OsPaymentController extends Controller
 
         $os->logEvent($request->user(), 'Pagamento registrado: R$ '.number_format($d['amount'], 2, ',', '.').' ('.Finance::METHODS[$d['payment_method']].($count > 1 ? " em {$count}x" : '').')');
 
+        // sinal ou pagamento lançado: o carro é liberado para o mecânico
+        if ($os->status === OsStatus::Pagamento) {
+            $os->update(['status' => OsStatus::Execucao]);
+            $os->logEvent($request->user(), 'Pagamento confirmado: liberado para o mecânico');
+
+            return back()->with('success', 'Pagamento registrado. O carro foi liberado para o mecânico.');
+        }
+
         return back()->with('success', 'Pagamento registrado.');
+    }
+
+    /** Link de pagamento (gerado na InfinitePay) que o balcão manda pelo WhatsApp. */
+    public function link(Request $request, ServiceOrder $os): RedirectResponse
+    {
+        $request->merge(['amount' => Finance::parseMoney($request->input('amount'))]);
+        $d = $request->validate([
+            'link' => ['required', 'string', 'max:500', 'url:https'],
+            'amount' => ['nullable', 'numeric', 'gt:0', 'max:9999999'],
+        ], ['link.url' => 'Cole o link completo (começa com https://).'], ['link' => 'link de pagamento']);
+
+        $os->update(['payment_link' => $d['link']]);
+        $os->logEvent($request->user(), 'Link de pagamento enviado ao cliente'.(! empty($d['amount']) ? ': R$ '.number_format($d['amount'], 2, ',', '.') : ''));
+
+        return back()->with('success', 'Link de pagamento guardado na OS.');
     }
 
     public function destroy(Request $request, ServiceOrder $os, FinanceEntry $entry): RedirectResponse

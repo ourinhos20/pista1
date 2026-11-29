@@ -31,6 +31,12 @@ export const STATUS: Record<OsStatus, { label: string; short: string; badge: str
         badge: 'bg-amber-50 text-amber-900 ring-amber-300 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-700',
         dot: 'bg-amber-400',
     },
+    pagamento: {
+        label: 'Aguardando pagamento',
+        short: 'Pagamento',
+        badge: 'bg-teal-50 text-teal-900 ring-teal-300 dark:bg-teal-950 dark:text-teal-200 dark:ring-teal-700',
+        dot: 'bg-teal-500',
+    },
     pecas: {
         label: 'Aguardando peças',
         short: 'Peças',
@@ -64,8 +70,31 @@ export const STATUS: Record<OsStatus, { label: string; short: string; badge: str
 };
 
 /** Fluxo da OS, na ordem. "Aguardando peças" só acontece quando precisa comprar. */
-export const FLOW: OsStatus[] = ['aguardando', 'recebido', 'diagnostico', 'orcamento', 'aprovacao', 'pecas', 'execucao', 'pronto', 'entregue'];
-export const OPEN_STATUSES: OsStatus[] = ['aguardando', 'recebido', 'diagnostico', 'orcamento', 'aprovacao', 'pecas', 'execucao', 'pronto'];
+export const FLOW: OsStatus[] = [
+    'aguardando',
+    'recebido',
+    'diagnostico',
+    'orcamento',
+    'aprovacao',
+    'pagamento',
+    'pecas',
+    'execucao',
+    'pronto',
+    'entregue',
+];
+export const OPEN_STATUSES: OsStatus[] = [
+    'aguardando',
+    'recebido',
+    'diagnostico',
+    'orcamento',
+    'aprovacao',
+    'pagamento',
+    'pecas',
+    'execucao',
+    'pronto',
+];
+/** Depois que o cliente aprovou: já dá para lançar o pagamento. */
+export const APPROVED_STATUSES: OsStatus[] = ['pagamento', 'pecas', 'execucao', 'pronto', 'entregue'];
 
 /** Quem faz cada etapa (botão principal da OS). */
 const STEPS: Partial<Record<OsStatus, { to: OsStatus; label: string; who: 'todos' | 'balcao' }>> = {
@@ -73,7 +102,7 @@ const STEPS: Partial<Record<OsStatus, { to: OsStatus; label: string; who: 'todos
     recebido: { to: 'diagnostico', label: 'Iniciar atendimento', who: 'todos' },
     diagnostico: { to: 'orcamento', label: 'Enviar para o balcão', who: 'todos' },
     orcamento: { to: 'aprovacao', label: 'Orçamento enviado ao cliente', who: 'balcao' },
-    aprovacao: { to: 'execucao', label: 'Cliente aprovou tudo', who: 'balcao' },
+    aprovacao: { to: 'pagamento', label: 'Cliente aprovou tudo', who: 'balcao' },
     pecas: { to: 'execucao', label: 'Peças chegaram', who: 'balcao' },
     execucao: { to: 'pronto', label: 'Serviço concluído', who: 'todos' },
     pronto: { to: 'entregue', label: 'Entregar ao cliente', who: 'balcao' },
@@ -91,6 +120,7 @@ export const WAITING_FOR: Partial<Record<OsStatus, string>> = {
     aguardando: 'Carro ainda não chegou. O balcão libera quando o cliente chegar.',
     orcamento: 'Com o balcão: lançando os valores do orçamento.',
     aprovacao: 'Aguardando o cliente aprovar o orçamento.',
+    pagamento: 'Orçamento aprovado. Aguardando o sinal ou o pagamento do cliente: volta para você quando o balcão confirmar.',
     pecas: 'Aguardando a chegada das peças. Volta para você quando chegarem.',
     pronto: 'Pronto. Aguardando o cliente retirar.',
 };
@@ -104,6 +134,7 @@ export const STALE_AFTER: Partial<Record<OsStatus, number>> = {
     diagnostico: 180,
     orcamento: 60,
     aprovacao: 240,
+    pagamento: 240,
     pecas: 24 * 60,
     pronto: 240,
 };
@@ -112,7 +143,14 @@ export const STALE_AFTER: Partial<Record<OsStatus, number>> = {
 export function since(iso: string | null | undefined, status?: OsStatus) {
     if (!iso) return { text: '', stale: false, minutes: 0 };
     const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-    const text = minutes < 1 ? 'agora' : minutes < 60 ? `há ${minutes} min` : minutes < 60 * 24 ? `há ${Math.floor(minutes / 60)} h` : `há ${Math.floor(minutes / 1440)} dia(s)`;
+    const text =
+        minutes < 1
+            ? 'agora'
+            : minutes < 60
+              ? `há ${minutes} min`
+              : minutes < 60 * 24
+                ? `há ${Math.floor(minutes / 60)} h`
+                : `há ${Math.floor(minutes / 1440)} dia(s)`;
     const limit = status ? STALE_AFTER[status] : undefined;
     return { text, stale: !!limit && minutes > limit, minutes };
 }
@@ -146,6 +184,7 @@ export const PAYMENT: Record<string, string> = {
     credito: 'Cartão de crédito',
     boleto: 'Boleto',
     transferencia: 'Transferência',
+    link: 'Link de pagamento',
     parcelado: 'Parcelado',
 };
 
@@ -181,7 +220,9 @@ export function date(iso?: string | null, withTime = false) {
     const d = new Date(iso);
     return d.toLocaleDateString(
         'pt-BR',
-        withTime ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', year: 'numeric' },
+        withTime
+            ? { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+            : { day: '2-digit', month: '2-digit', year: 'numeric' },
     );
 }
 

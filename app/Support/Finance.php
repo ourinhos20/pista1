@@ -38,6 +38,7 @@ class Finance
         'credito' => 'Cartão de crédito',
         'boleto' => 'Boleto',
         'transferencia' => 'Transferência',
+        'link' => 'Link de pagamento',
         'parcelado' => 'Crediário / promissória',
     ];
 
@@ -49,7 +50,7 @@ class Finance
      */
     public static function ordersToReceive(?array $statuses = null): array
     {
-        $statuses ??= [OsStatus::Aprovacao, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto, OsStatus::Entregue];
+        $statuses ??= [OsStatus::Aprovacao, OsStatus::Pagamento, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto, OsStatus::Entregue];
 
         // o banco já separa só as OS com saldo a receber (senão, com o tempo, as antigas
         // sem pagamento sumiriam atrás das centenas de OS já pagas)

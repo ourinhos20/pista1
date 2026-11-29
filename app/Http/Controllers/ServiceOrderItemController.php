@@ -34,7 +34,7 @@ class ServiceOrderItemController extends Controller
         $data = $request->validate($this->rules($user->canSeeSensitive()), [
             'description.required' => 'Descreva a peça ou o serviço.',
         ]);
-        $extra = in_array($os->status, [OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto], true);
+        $extra = in_array($os->status, [OsStatus::Pagamento, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto], true);
         $os->items()->create([...$data, 'extra' => $extra]);
 
         if ($user->isMechanic() || $extra) {

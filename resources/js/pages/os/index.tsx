@@ -15,6 +15,7 @@ const STATUSES: OsStatus[] = [
     'diagnostico',
     'orcamento',
     'aprovacao',
+    'pagamento',
     'pecas',
     'execucao',
     'pronto',
@@ -28,7 +29,7 @@ type Filters = { status: string; q: string; origem: string };
 const chips: { label: string; status: string; origem: string; dot?: string }[] = [
     { label: 'Em aberto', status: 'abertas', origem: '' },
     { label: 'Online', status: 'aguardando', origem: 'online' },
-    ...(['aguardando', 'recebido', 'diagnostico', 'orcamento', 'aprovacao', 'pecas', 'execucao', 'pronto'] as OsStatus[]).map((s) => ({
+    ...(['aguardando', 'recebido', 'diagnostico', 'orcamento', 'aprovacao', 'pagamento', 'pecas', 'execucao', 'pronto'] as OsStatus[]).map((s) => ({
         label: STATUS[s].short,
         status: s,
         origem: '',

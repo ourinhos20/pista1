@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { VehiclePicker } from '@/components/vehicle-picker';
 import AppLayout from '@/layouts/app-layout';
 import {
+    APPROVED_STATUSES,
     ENTRY_CHECKLIST,
     FLOW,
     FUEL,
@@ -46,6 +47,7 @@ import {
     Save,
     ShoppingCart,
     Trash2,
+    Unlock,
     X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -788,18 +790,19 @@ function Totais({ os, draft, onSave, saving }: { os: OsFull; draft: RefObject<Bu
 
 /* ------------------------------------------------------------ pagamentos */
 function Pagamentos({ os, openSignal = 0 }: { os: OsFull; openSignal?: number }) {
-    // etapa financeira: só depois que o cliente aprovou o orçamento (sinal, valor completo, Pix, cartão...)
-    const canCharge = ['pecas', 'execucao', 'pronto', 'entregue'].includes(os.status);
+    // etapa financeira: só depois que o cliente aprovou o orçamento (sinal, valor completo, Pix, cartão, link...)
+    const canCharge = APPROVED_STATUSES.includes(os.status);
+    // em "Aguardando pagamento", lançar o sinal ou o pagamento libera o carro para o mecânico
+    const releases = os.status === 'pagamento';
     const [open, setOpen] = useState(openSignal > 0);
-    useEffect(() => {
-        if (openSignal > 0) setOpen(true);
-    }, [openSignal]);
+    // abre pelo botão "Lançar pagamento"; depois de registrar, a tela zera o sinal e o formulário fecha
+    useEffect(() => setOpen(openSignal > 0), [openSignal]);
     const total = os.total ?? 0;
     const billed = os.billed_total ?? 0;
     const remaining = Math.max(0, Math.round((total - billed) * 100) / 100);
     const { data, setData, post, processing, errors, reset } = useForm({
         amount: remaining ? remaining.toFixed(2).replace('.', ',') : '',
-        payment_method: 'pix',
+        payment_method: os.payment_link ? 'link' : 'pix',
         installments: '1',
         received: true as boolean,
     });
@@ -854,6 +857,7 @@ function Pagamentos({ os, openSignal = 0 }: { os: OsFull; openSignal?: number })
                     O pagamento é lançado depois que o cliente aprovar o orçamento.
                 </p>
             )}
+            {canCharge && total > 0 && remaining > 0 && <PayLink os={os} remaining={remaining} />}
             {canCharge && total > 0 && remaining > 0 && !open && (
                 <button
                     type="button"
@@ -870,7 +874,8 @@ function Pagamentos({ os, openSignal = 0 }: { os: OsFull; openSignal?: number })
                         e.preventDefault();
                         const n = Number(data.installments) > 1 ? ` em ${data.installments}x` : '';
                         const ok = await ask(
-                            `Registrar pagamento de ${money(toNumber(data.amount))} (${PAYMENT[data.payment_method] ?? data.payment_method}${n})${data.received ? ', recebido agora' : ''}?`,
+                            `Registrar pagamento de ${money(toNumber(data.amount))} (${PAYMENT[data.payment_method] ?? data.payment_method}${n})${data.received ? ', recebido agora' : ''}?` +
+                                (releases ? '\nO carro será liberado para o mecânico começar.' : ''),
                             { okLabel: 'Registrar' },
                         );
                         if (ok) post(route('os.payments.store', os.id), { preserveScroll: true, onSuccess: () => reset() });
@@ -937,6 +942,68 @@ function Pagamentos({ os, openSignal = 0 }: { os: OsFull; openSignal?: number })
     );
 }
 
+/** Link de pagamento gerado na InfinitePay: o balcão cola aqui e manda pelo WhatsApp. */
+function PayLink({ os, remaining }: { os: OsFull; remaining: number }) {
+    const [link, setLink] = useState(os.payment_link ?? '');
+    const [amount, setAmount] = useState(remaining.toFixed(2).replace('.', ','));
+    const url = link.trim();
+    const valid = /^https:\/\/\S+$/.test(url);
+    const value = toNumber(amount);
+    const first = os.client?.name?.split(' ')[0] ?? '';
+    const start = os.status === 'pagamento';
+    const text = [
+        `Olá, ${first}! Aqui é da Pista 1 Mecânica Automotiva.`,
+        start
+            ? `Seu orçamento da OS ${os.number} foi aprovado. Para começarmos o serviço, segue o link de pagamento${value ? ` (${money(value)})` : ''}:`
+            : `Segue o link para pagamento da OS ${os.number}${value ? ` (${money(value)})` : ''}:`,
+        url,
+        '',
+        start ? 'Pode pagar no Pix ou no cartão. Assim que o pagamento for confirmado, o mecânico já começa.' : 'Pode pagar no Pix ou no cartão.',
+    ].join('\n');
+    const wa = valid ? whatsapp(os.client?.phone, text) : null;
+    const save = () => router.post(route('os.payment_link', os.id), { link: url, amount }, { preserveScroll: true, onError: showError });
+
+    return (
+        <div className="grid gap-2 border-t border-dashed border-[#c9cdd3] pt-2.5">
+            <p className="text-[12px] font-semibold">Link de pagamento (InfinitePay)</p>
+            <p className="text-[11px] text-zinc-500">
+                Gere o link na InfinitePay com o valor do sinal ou do total, cole aqui e envie. Quando o pagamento cair, lance em “+ Lançar pagamento”
+                com a forma “Link de pagamento”.
+            </p>
+            <div className="grid grid-cols-[1fr_7rem] gap-2">
+                <Field label="Link">
+                    <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://..." inputMode="url" />
+                </Field>
+                <Field label="Valor do link">
+                    <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="text-right tabular-nums" />
+                </Field>
+            </div>
+            {link && !valid && <p className="text-[11px] text-amber-700">Cole o link completo (começa com https://).</p>}
+            {wa ? (
+                <a
+                    href={wa}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={save}
+                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[3px] border border-green-800 bg-green-700 text-[13px] font-semibold text-white md:h-8"
+                >
+                    <MessageCircle className="size-4" /> Enviar link pelo WhatsApp
+                </a>
+            ) : (
+                <button
+                    type="button"
+                    disabled={!valid}
+                    onClick={save}
+                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[3px] border border-[#c9cdd3] text-[13px] font-semibold disabled:opacity-50 md:h-8"
+                >
+                    {valid ? 'Guardar link (cliente sem telefone)' : 'Enviar link pelo WhatsApp'}
+                </button>
+            )}
+            {valid && <p className="text-[11px] text-zinc-500">O link também aparece no orçamento do cliente, no botão “Pagar agora”.</p>}
+        </div>
+    );
+}
+
 /* ----------------------------------------------------------------- tela */
 export default function OsShow({ os, history, mechanics, statuses, serviceTypes }: Props) {
     const { auth } = usePage<SharedData>().props;
@@ -949,6 +1016,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const draft = useRef<BudgetDraft>({ items: {}, discount: null });
     // "Lançar pagamento" do aviso de orçamento aprovado abre o formulário na aba Peças e serviços
     const [payOpen, setPayOpen] = useState(0);
+    useEffect(() => setPayOpen(0), [os.billed_total]);
     const needsInspection = ['recebido', 'diagnostico'].includes(os.status) && !os.inspected_at;
     // o tipo de serviço define a ficha de trabalho: revisão/preventiva = checklist; defeito/outro = diagnóstico
     const work = workFor(os.service_type);
@@ -962,7 +1030,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const [tab, setTab] = useState<Tab>(() => {
         if (sequence) return !os.inspected_at ? 'vistoria' : !os.work_done_at ? workTab : 'itens';
         if (needsInspection && !sensitive) return 'vistoria';
-        if (sensitive && ['orcamento', 'aprovacao', 'pecas', 'execucao'].includes(os.status)) return 'itens';
+        if (sensitive && ['orcamento', 'aprovacao', 'pagamento', 'pecas', 'execucao'].includes(os.status)) return 'itens';
         return workTab;
     });
     // se o balcão trocar o tipo, a aba que sumiu dá lugar à que ficou
@@ -1075,6 +1143,15 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                 },
             };
         if (os.status === 'orcamento' && sensitive) return { label: 'Enviar orçamento ao cliente', run: () => setSending(true) };
+        // aprovado: o mecânico só começa depois do sinal ou do pagamento
+        if (os.status === 'pagamento' && sensitive)
+            return {
+                label: 'Lançar pagamento',
+                run: () => {
+                    goTab('itens');
+                    setPayOpen((n) => n + 1);
+                },
+            };
         if (!next) return null;
         return { label: next.label, run: () => setStatus(next.to) };
     })();
@@ -1169,8 +1246,17 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             className="hidden md:inline-flex"
                         />
                     )}
-                    {sensitive && os.status === 'aprovacao' && (
-                        <Tool icon={<PackageSearch />} label="Aguardar peças" onClick={() => setStatus('pecas')} disabled={busy} />
+                    {auth.can.master && os.status === 'pagamento' && (
+                        <Tool
+                            icon={<Unlock />}
+                            label="Liberar sem pagamento"
+                            disabled={busy}
+                            onClick={async () =>
+                                (await ask('Liberar o carro para o mecânico sem o sinal ou o pagamento? Fica anotado no histórico.', {
+                                    okLabel: 'Liberar',
+                                })) && setStatus('execucao')
+                            }
+                        />
                     )}
                     {sensitive && os.status === 'execucao' && (
                         <Tool icon={<PackageSearch />} label="Aguardando peças" onClick={() => setStatus('pecas')} disabled={busy} />
@@ -1201,7 +1287,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                     {sensitive && !['entregue', 'cancelada', 'aguardando'].includes(os.status) && (
                         <Tool icon={<ShoppingCart />} label="Comprar peças" href={route('compras.index', { os: os.id })} />
                     )}
-                    {sensitive && os.public_url && ['orcamento', 'aprovacao', 'pecas', 'execucao'].includes(os.status) && (
+                    {sensitive && os.public_url && ['orcamento', 'aprovacao', 'pagamento', 'pecas', 'execucao'].includes(os.status) && (
                         <Tool
                             icon={<Link2 />}
                             label="Copiar link"
@@ -1279,13 +1365,18 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                         </span>
                     </p>
                 )}
-                {os.approved_at && ['pecas', 'execucao', 'pronto', 'entregue'].includes(os.status) && (
+                {os.approved_at && APPROVED_STATUSES.includes(os.status) && (
                     <div className="flex flex-wrap items-center gap-2 rounded-[3px] border border-green-300 bg-green-50 px-3 py-2 text-[13px] dark:border-green-800 dark:bg-green-950/40">
                         <CircleCheck className="size-4 text-green-700" />
                         <span>
                             <b>Orçamento aprovado</b> em {date(os.approved_at, true)}
                             {os.approval_name && <> pelo link ({os.approval_name})</>}
                             {os.approval_note && <> · “{os.approval_note}”</>}
+                            {os.status === 'pagamento' && (
+                                <>
+                                    . <b>Aguardando pagamento:</b> o mecânico só começa depois do sinal ou do pagamento.
+                                </>
+                            )}
                             {['pecas', 'execucao'].includes(os.status) && <>. O carro voltou para o mecânico.</>}
                         </span>
                         {sensitive && (os.billed_total ?? 0) < (os.total ?? 0) && (

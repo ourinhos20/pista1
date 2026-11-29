@@ -380,10 +380,16 @@ class ServiceOrderController extends Controller
             if ($new === OsStatus::Aprovacao) {
                 $this->assertPriced($os, $fail);
             }
+            // o mecânico só começa com o sinal ou o pagamento lançado (o sócio pode liberar sem)
+            if (in_array($new, [OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto], true)
+                && in_array($os->status, [OsStatus::Aprovacao, OsStatus::Pagamento], true)
+                && $os->total() > 0 && ! $os->payments()->where('type', 'entrada')->exists()) {
+                $fail('Lance o sinal ou o pagamento antes de liberar o carro para o mecânico.');
+            }
         }
 
         // "Cliente aprovou" pelo balcão: o que ainda estava pendente conta como aprovado
-        if (in_array($new, [OsStatus::Execucao, OsStatus::Pecas], true) && $os->status === OsStatus::Aprovacao) {
+        if (in_array($new, [OsStatus::Pagamento, OsStatus::Execucao, OsStatus::Pecas], true) && $os->status === OsStatus::Aprovacao) {
             $os->items()->whereNull('approval')->where('extra', false)->update(['approval' => 'aprovado']);
             $os->approved_at ??= now();
             $os->rejected_at = null;

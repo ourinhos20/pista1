@@ -143,6 +143,7 @@ class OsPresenter
                 'total' => $os->total(),
                 'down_payment' => $os->down_payment,
                 'payment_method' => $os->payment_method,
+                'payment_link' => $os->payment_link,
                 'public_url' => $os->public_token ? $os->publicUrl() : null,
                 'payments' => $os->payments->map(fn ($p) => [
                     'id' => $p->id,

@@ -85,6 +85,7 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::put('os/{os}/itens/{item}', [ServiceOrderItemController::class, 'update'])->name('os.items.update');
             Route::delete('os/{os}/itens/{item}', [ServiceOrderItemController::class, 'destroy'])->name('os.items.destroy');
             Route::post('os/{os}/pagamentos', [OsPaymentController::class, 'store'])->name('os.payments.store');
+            Route::post('os/{os}/link-pagamento', [OsPaymentController::class, 'link'])->name('os.payment_link');
             Route::delete('os/{os}/pagamentos/{entry}', [OsPaymentController::class, 'destroy'])->name('os.payments.destroy');
 
             // Fornecedores e compras de peças

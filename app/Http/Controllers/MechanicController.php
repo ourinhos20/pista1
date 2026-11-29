@@ -25,8 +25,8 @@ class MechanicController extends Controller
             ->orderBy('status_changed_at')->get();
 
         $andamento = ServiceOrder::with($with)
-            ->whereIn('status', [OsStatus::Diagnostico, OsStatus::Execucao, OsStatus::Pecas, OsStatus::Orcamento, OsStatus::Aprovacao, OsStatus::Pronto])
-            ->orderByRaw("case status when 'execucao' then 1 when 'diagnostico' then 2 when 'pecas' then 3 when 'orcamento' then 4 when 'aprovacao' then 5 else 6 end")
+            ->whereIn('status', [OsStatus::Diagnostico, OsStatus::Execucao, OsStatus::Pecas, OsStatus::Orcamento, OsStatus::Aprovacao, OsStatus::Pagamento, OsStatus::Pronto])
+            ->orderByRaw("case status when 'execucao' then 1 when 'diagnostico' then 2 when 'pecas' then 3 when 'orcamento' then 4 when 'aprovacao' then 5 when 'pagamento' then 6 else 7 end")
             ->orderBy('status_changed_at')->get();
 
         $agenda = ServiceOrder::with($with)->where('status', OsStatus::Aguardando)

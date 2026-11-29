@@ -13,7 +13,7 @@ class ServiceOrder extends Model
     protected $fillable = [
         'client_id', 'vehicle_id', 'mechanic_id', 'created_by', 'status', 'scheduled_at', 'km_in',
         'fuel_level', 'complaint', 'diagnosis', 'notes', 'damages', 'checklist', 'revision', 'discount',
-        'down_payment', 'payment_method', 'approved_at', 'delivered_at',
+        'down_payment', 'payment_method', 'payment_link', 'approved_at', 'delivered_at',
         'approval_name', 'approval_note', 'approval_ip', 'rejected_at',
         'origin', 'service_type', 'checked_in_at', 'inspected_at', 'inspected_by', 'work_done_at', 'online_seen_at',
     ];

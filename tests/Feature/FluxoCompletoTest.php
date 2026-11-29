@@ -121,8 +121,18 @@ class FluxoCompletoTest extends TestCase
         $this->post(route('orcamento.decide', $os->fresh()->public_token), [
             'decision' => 'aprovar', 'items' => $os->items()->pluck('id')->all(), 'name' => 'Roberto', 'agree' => '1',
         ])->assertRedirect();
-        $this->assertSame(OsStatus::Execucao, $os->fresh()->status);
+        $this->assertSame(OsStatus::Pagamento, $os->fresh()->status, 'aprovou: aguardando o sinal ou o pagamento');
         $this->assertSame(2, $os->items()->where('approval', 'aprovado')->count());
+
+        /* 4b. sem sinal o carro não vai para o mecânico; o balcão manda o link e lança o sinal */
+        $this->patch($this->p("/os/{$os->id}/status"), ['status' => 'execucao'])->assertSessionHasErrors('status');
+        $this->actingAs($mecanico)->patch($this->p("/os/{$os->id}/status"), ['status' => 'pronto'])->assertSessionHasErrors('status');
+        $this->actingAs($balcao);
+        $this->post($this->p("/os/{$os->id}/link-pagamento"), ['link' => 'http://inseguro.test/x'])->assertSessionHasErrors('link');
+        $this->post($this->p("/os/{$os->id}/link-pagamento"), ['link' => 'https://checkout.infinitepay.io/pista1/abc', 'amount' => '200,00'])->assertSessionHasNoErrors();
+        $this->get($link)->assertSee('Pagar agora')->assertSee('https://checkout.infinitepay.io/pista1/abc');
+        $this->post($this->p("/os/{$os->id}/pagamentos"), ['amount' => '200,00', 'payment_method' => 'link', 'received' => true])->assertSessionHasNoErrors();
+        $this->assertSame(OsStatus::Execucao, $os->fresh()->status, 'sinal lançado: liberado para o mecânico');
 
         /* 5. aguardando peças → compra lançada → volta para execução ----------------- */
         $this->patch($this->p("/os/{$os->id}/status"), ['status' => 'pecas'])->assertSessionHasNoErrors();
@@ -147,7 +157,7 @@ class FluxoCompletoTest extends TestCase
         /* 6. mecânico termina; balcão recebe e entrega -------------------------------- */
         $this->actingAs($mecanico)->patch($this->p("/os/{$os->id}/status"), ['status' => 'pronto'])->assertSessionHasNoErrors();
         $this->actingAs($balcao);
-        $this->post($this->p("/os/{$os->id}/pagamentos"), ['amount' => '650,00', 'payment_method' => 'pix', 'received' => true])->assertSessionHasNoErrors();
+        $this->post($this->p("/os/{$os->id}/pagamentos"), ['amount' => '450,00', 'payment_method' => 'pix', 'received' => true])->assertSessionHasNoErrors();
         $this->patch($this->p("/os/{$os->id}/status"), ['status' => 'entregue'])->assertSessionHasNoErrors();
         $os->refresh();
         $this->assertSame(OsStatus::Entregue, $os->status);

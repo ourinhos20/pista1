@@ -47,6 +47,7 @@ export type OsStatus =
     | 'diagnostico'
     | 'orcamento'
     | 'aprovacao'
+    | 'pagamento'
     | 'pecas'
     | 'execucao'
     | 'pronto'
@@ -152,6 +153,7 @@ export interface OsFull extends OsCard {
     discount?: number;
     down_payment?: number;
     payment_method?: string | null;
+    payment_link?: string | null;
     payments?: {
         id: number;
         amount: number;

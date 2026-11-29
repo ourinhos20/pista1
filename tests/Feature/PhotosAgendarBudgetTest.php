@@ -147,7 +147,7 @@ class PhotosAgendarBudgetTest extends TestCase
         $this->post(route('orcamento.decide', $this->os->public_token), ['decision' => 'aprovar', 'items' => $ids, 'name' => 'Pedro Santos', 'agree' => '1'])->assertRedirect();
 
         $os = $this->os->fresh();
-        $this->assertSame(OsStatus::Execucao, $os->status);
+        $this->assertSame(OsStatus::Pagamento, $os->status);
         $this->assertNotNull($os->approved_at);
         $this->assertSame('Pedro Santos', $os->approval_name);
         $this->assertSame(0, $os->items()->where('approval', '!=', 'aprovado')->count());
@@ -164,7 +164,7 @@ class PhotosAgendarBudgetTest extends TestCase
         $this->post(route('orcamento.decide', $this->os->public_token), ['decision' => 'aprovar', 'items' => [$freio->id], 'name' => 'Pedro', 'agree' => '1', 'note' => 'O resto no mês que vem']);
 
         $os = $this->os->fresh();
-        $this->assertSame(OsStatus::Execucao, $os->status);
+        $this->assertSame(OsStatus::Pagamento, $os->status);
         $this->assertSame('aprovado', $freio->fresh()->approval);
         $this->assertSame('recusado', $susp->fresh()->approval);
         $this->assertEqualsWithDelta(200, $os->subtotal(), 0.001);

@@ -44,8 +44,9 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
   2. Recebido: o balcão clica em "Cliente chegou", confere a **placa (obrigatória aqui)** e completa o cadastro. O cadastro pode ser editado a qualquer momento. Se a placa já existir, a OS passa para o carro já cadastrado.
   3. Em diagnóstico: o mecânico faz **primeiro a vistoria de entrada** (km, combustível, itens, avarias) e só depois consegue "Enviar para o balcão".
   4. Aguardando orçamento: o balcão lança os valores (margem manual, por enquanto) e clica em **Salvar orçamento** (grava valores e desconto e anota no histórico; dá para enviar ou imprimir depois). Depois, **Enviar orçamento ao cliente**: pelo WhatsApp (link para aprovar item por item) ou **Imprimir** a via do cliente (cliente na sala de espera). As duas opções passam a OS para "Aguardando aprovação". **Não existe conferência de preços pelo sócio** (foi tirada a pedido do dono: o sócio confere junto com o balcão na hora).
-  5. Aguardando aprovação: o cliente aprova **item por item** no link. Não aprovou nada → volta para o balcão (se cobrar diagnóstico, o balcão inclui o item "Taxa de diagnóstico"). Aprovou → a OS mostra **"Orçamento aprovado"** e volta para o mecânico.
-  6. Aguardando peças (opcional): ao lançar a compra ligada à OS, ela volta sozinha para execução.
+  5. Aguardando aprovação: o cliente aprova **item por item** no link. Não aprovou nada → volta para o balcão (se cobrar diagnóstico, o balcão inclui o item "Taxa de diagnóstico"). Aprovou → a OS mostra **"Orçamento aprovado"** e vai para **Aguardando pagamento**.
+  6. Aguardando pagamento: **o mecânico não mexe no carro sem sinal ou pagamento.** O balcão lança o pagamento (na hora, Pix, cartão, transferência ou **link de pagamento da InfinitePay**: o balcão gera o link no site da InfinitePay, cola na OS e manda pelo WhatsApp; o link também aparece como "Pagar agora" na página do orçamento). Lançou o sinal/pagamento → a OS vai sozinha para execução. Sem pagamento, o balcão não libera; o sócio pode ("Liberar sem pagamento", fica no histórico).
+  6b. Aguardando peças (opcional): ao lançar a compra ligada à OS, ela volta sozinha para execução.
   7. Em execução: item novo vira **complementar**; o cliente aprova pelo link sem parar o que já foi aprovado.
   8. Pronto. 9. Entregue (balcão).
   - Cada OS guarda desde quando está na etapa (`status_changed_at`); o painel acusa o que está parado há muito tempo.
@@ -60,7 +61,7 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
   - o equilíbrio dos sócios compara aportes − retiradas com a parte ideal pela participação (%);
   - pagamentos da OS e compras de peças viram lançamentos automaticamente.
   - entrada pode ser **vinculada a uma OS** (puxa cliente e o valor que falta); o pagamento aparece na própria OS. Despesa nunca é ligada a OS;
-  - **na OS, o pagamento é a etapa depois da aprovação** (peças, execução, pronto ou entregue): sinal ou valor completo, Pix, cartão, transferência. Antes disso o balcão não lança (o sócio pode). O "+ Lançar pagamento" fica discreto e pede confirmação antes de registrar;
+  - **na OS, o pagamento é a etapa depois da aprovação** (aguardando pagamento, peças, execução, pronto ou entregue): sinal ou valor completo, Pix, cartão, transferência, link de pagamento. Antes disso o balcão não lança (o sócio pode). O "+ Lançar pagamento" fica discreto e pede confirmação antes de registrar;
   - o painel lista **carros prontos/entregues sem pagamento lançado** (`Finance::ordersToReceive`);
   - despesa paga do bolso do sócio vira **aporte** dele, e receita que ficou com o sócio vira **retirada** (ligadas ao lançamento: excluir/estornar desfaz);
   - "Baixar" pede a data e a forma de pagamento.

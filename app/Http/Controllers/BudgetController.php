@@ -31,7 +31,7 @@ class BudgetController extends Controller
         if ($os->status === OsStatus::Aprovacao) {
             return $os->items->filter(fn ($i) => $i->approval === null && $i->unit_price > 0);
         }
-        if (in_array($os->status, [OsStatus::Pecas, OsStatus::Execucao], true)) {
+        if (in_array($os->status, [OsStatus::Pagamento, OsStatus::Pecas, OsStatus::Execucao], true)) {
             return $os->pendingExtras()->filter(fn ($i) => $i->unit_price > 0);
         }
 
@@ -51,6 +51,9 @@ class BudgetController extends Controller
             'isComplement' => $decidable->isNotEmpty() && $os->status !== OsStatus::Aprovacao,
             'canDecide' => $decidable->isNotEmpty(),
             'firstName' => $os->client?->firstName(),
+            // botão "Pagar agora" só enquanto falta pagar (link gerado na InfinitePay pelo balcão)
+            'payLink' => $os->payment_link && in_array($os->status, [OsStatus::Pagamento, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto], true)
+                && $os->total() - (float) $os->payments()->where('type', 'entrada')->sum('amount') > 0.009 ? $os->payment_link : null,
         ]);
     }
 
@@ -100,7 +103,8 @@ class BudgetController extends Controller
                     .($approved->isNotEmpty() ? ' · APROVOU: '.$list($approved) : '')
                     .($declined->isNotEmpty() ? ' · RECUSOU: '.$list($declined) : ''));
             } elseif ($approved->isNotEmpty()) {
-                $os->update([...$common, 'status' => OsStatus::Execucao, 'approved_at' => now(), 'rejected_at' => null]);
+                // aprovou: agora é o sinal ou o pagamento; o mecânico começa quando o balcão lançar
+                $os->update([...$common, 'status' => OsStatus::Pagamento, 'approved_at' => now(), 'rejected_at' => null]);
                 $os->logEvent(null, 'Cliente APROVOU pelo link ('.$who.'): '.$list($approved)
                     .($declined->isNotEmpty() ? ' · recusou: '.$list($declined) : ''));
             } else {

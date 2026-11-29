@@ -23,16 +23,21 @@
 
     {{-- Situação --}}
     @if (! $canDecide)
-        @if ($os->approved_at && in_array($st, ['pecas', 'execucao', 'pronto', 'entregue']))
+        @if ($os->approved_at && in_array($st, ['pagamento', 'pecas', 'execucao', 'pronto', 'entregue']))
             <div class="mt-6 rounded-lg border border-green-300 bg-green-50 p-5">
                 <p class="text-lg font-bold text-green-800">✓ Orçamento aprovado</p>
                 <p class="text-sm text-green-900">
                     Aprovado em {{ $os->approved_at->format('d/m/Y \à\s H:i') }}@if ($os->approval_name) por {{ $os->approval_name }}@endif.
-                    @if ($st === 'pronto') <b>Seu carro está pronto para retirada.</b>
+                    @if ($st === 'pagamento') <b>Para começarmos o serviço, falta o sinal ou o pagamento.</b>
+                    @elseif ($st === 'pronto') <b>Seu carro está pronto para retirada.</b>
                     @elseif ($st === 'entregue') Carro entregue. Obrigado pela confiança!
                     @elseif ($st === 'pecas') Estamos aguardando a chegada das peças.
                     @else Já estamos trabalhando no seu carro. @endif
                 </p>
+                @if ($payLink)
+                    <a href="{{ $payLink }}" target="_blank" rel="noopener noreferrer"
+                       class="mt-3 inline-flex h-11 items-center rounded-md bg-green-700 px-5 text-sm font-bold text-white">Pagar agora (Pix ou cartão)</a>
+                @endif
             </div>
         @elseif ($os->rejected_at && $st === 'orcamento')
             <div class="mt-6 rounded-lg border border-amber-300 bg-amber-50 p-5 text-amber-900">
