@@ -48,7 +48,7 @@ import {
     Trash2,
     X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 type Hist = { id: number; number: string; status: OsStatus; date: string; km_in: number | null; summary: string | null };
 interface Props {
@@ -554,14 +554,22 @@ function Revisao({ os }: { os: OsFull }) {
 }
 
 /* ------------------------------------------------------ peças/serviços */
-function ItemRow({ item, osId }: { item: OsItem; osId: number }) {
+/** O que foi digitado no orçamento e ainda não foi gravado: o "Salvar orçamento" manda tudo de uma vez. */
+type BudgetDraft = { items: Record<number, { quantity: number; unit_price: number }>; discount: number | null };
+/** "1.234,56" ou "1234.56" -> 1234.56 */
+const toNumber = (v: string) => Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v) || 0;
+
+function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: RefObject<BudgetDraft> }) {
     const [price, setPrice] = useState(String(item.unit_price ?? 0));
     const [qty, setQty] = useState(String(item.quantity));
+    const values = (p = price, q = qty) => ({ unit_price: toNumber(p), quantity: toNumber(q) || 1 });
+    const keep = (p: string, q: string) => {
+        draft.current.items[item.id] = values(p, q);
+    };
     const save = () => {
-        const p = Number(price.replace(',', '.')) || 0;
-        const q = Number(qty.replace(',', '.')) || 1;
-        if (p === item.unit_price && q === item.quantity) return;
-        router.put(route('os.items.update', [osId, item.id]), { ...item, unit_price: p, quantity: q }, { preserveScroll: true });
+        const v = values();
+        if (v.unit_price === item.unit_price && v.quantity === item.quantity) return;
+        router.put(route('os.items.update', [osId, item.id]), { ...item, ...v }, { preserveScroll: true });
     };
     const noPrice = !item.unit_price && item.approval !== 'recusado';
     const setApproval = (approval: 'aprovado' | 'recusado' | null) =>
@@ -613,7 +621,10 @@ function ItemRow({ item, osId }: { item: OsItem; osId: number }) {
             <td className="w-20 px-1.5 py-1">
                 <Input
                     value={qty}
-                    onChange={(e) => setQty(e.target.value)}
+                    onChange={(e) => {
+                        setQty(e.target.value);
+                        keep(price, e.target.value);
+                    }}
                     onBlur={save}
                     inputMode="decimal"
                     className="text-right tabular-nums"
@@ -623,7 +634,10 @@ function ItemRow({ item, osId }: { item: OsItem; osId: number }) {
             <td className="w-32 px-1.5 py-1">
                 <Input
                     value={price}
-                    onChange={(e) => setPrice(e.target.value)}
+                    onChange={(e) => {
+                        setPrice(e.target.value);
+                        keep(e.target.value, qty);
+                    }}
                     onBlur={save}
                     inputMode="decimal"
                     className={cn('text-right tabular-nums', noPrice && 'border-amber-400')}
@@ -707,11 +721,11 @@ function AddItem({ osId, sensitive }: { osId: number; sensitive: boolean }) {
     );
 }
 
-function Totais({ os }: { os: OsFull }) {
-    const { data, setData, patch, processing, isDirty, transform } = useForm({
+function Totais({ os, draft, onSave, saving }: { os: OsFull; draft: RefObject<BudgetDraft>; onSave: () => void; saving: boolean }) {
+    const { data, setData } = useForm({
         discount: String(os.discount ?? 0),
     });
-    const num = (v: string) => Number(v.replace(',', '.')) || 0;
+    const num = toNumber;
     const total = Math.max(0, (os.subtotal ?? 0) - num(data.discount));
     return (
         <div className="grid gap-2.5">
@@ -722,7 +736,10 @@ function Totais({ os }: { os: OsFull }) {
             <Field label="Desconto">
                 <Input
                     value={data.discount}
-                    onChange={(e) => setData('discount', e.target.value)}
+                    onChange={(e) => {
+                        setData('discount', e.target.value);
+                        draft.current.discount = num(e.target.value);
+                    }}
                     inputMode="decimal"
                     className="text-right tabular-nums"
                 />
@@ -755,24 +772,28 @@ function Totais({ os }: { os: OsFull }) {
                     })()}
                 </div>
             )}
-            {isDirty && (
-                <Tool
-                    primary
-                    icon={<Save />}
-                    label="Gravar valores"
-                    disabled={processing}
-                    onClick={() => {
-                        transform((d) => ({ discount: num(d.discount) }) as never);
-                        patch(route('os.update', os.id), { preserveScroll: true });
-                    }}
-                />
+            {os.items.length > 0 && (
+                <button
+                    type="button"
+                    disabled={saving}
+                    onClick={onSave}
+                    className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[3px] border border-zinc-800 bg-zinc-900 text-[14px] font-semibold text-white disabled:opacity-60 md:h-9 md:text-[13px]"
+                >
+                    <Save className="size-4" /> Salvar orçamento
+                </button>
             )}
         </div>
     );
 }
 
 /* ------------------------------------------------------------ pagamentos */
-function Pagamentos({ os }: { os: OsFull }) {
+function Pagamentos({ os, openSignal = 0 }: { os: OsFull; openSignal?: number }) {
+    // etapa financeira: só depois que o cliente aprovou o orçamento (sinal, valor completo, Pix, cartão...)
+    const canCharge = ['pecas', 'execucao', 'pronto', 'entregue'].includes(os.status);
+    const [open, setOpen] = useState(openSignal > 0);
+    useEffect(() => {
+        if (openSignal > 0) setOpen(true);
+    }, [openSignal]);
     const total = os.total ?? 0;
     const billed = os.billed_total ?? 0;
     const remaining = Math.max(0, Math.round((total - billed) * 100) / 100);
@@ -828,12 +849,31 @@ function Pagamentos({ os }: { os: OsFull }) {
                 <span>Falta lançar</span>
                 <b className={cn('text-right tabular-nums', remaining > 0 && 'text-[#b51f1f]')}>{money(remaining)}</b>
             </div>
-            {total > 0 && remaining > 0 && (
+            {!canCharge && (
+                <p className="border-t border-dashed border-[#c9cdd3] pt-2 text-[11px] text-zinc-500">
+                    O pagamento é lançado depois que o cliente aprovar o orçamento.
+                </p>
+            )}
+            {canCharge && total > 0 && remaining > 0 && !open && (
+                <button
+                    type="button"
+                    onClick={() => setOpen(true)}
+                    className="justify-self-start border-t border-dashed border-[#c9cdd3] pt-2 text-[12px] font-semibold text-zinc-600 underline-offset-2 hover:text-zinc-900 hover:underline dark:text-zinc-400"
+                >
+                    + Lançar pagamento
+                </button>
+            )}
+            {canCharge && total > 0 && remaining > 0 && open && (
                 <form
                     className="grid gap-2 border-t border-dashed border-[#c9cdd3] pt-2.5"
-                    onSubmit={(e) => {
+                    onSubmit={async (e) => {
                         e.preventDefault();
-                        post(route('os.payments.store', os.id), { preserveScroll: true, onSuccess: () => reset() });
+                        const n = Number(data.installments) > 1 ? ` em ${data.installments}x` : '';
+                        const ok = await ask(
+                            `Registrar pagamento de ${money(toNumber(data.amount))} (${PAYMENT[data.payment_method] ?? data.payment_method}${n})${data.received ? ', recebido agora' : ''}?`,
+                            { okLabel: 'Registrar' },
+                        );
+                        if (ok) post(route('os.payments.store', os.id), { preserveScroll: true, onSuccess: () => reset() });
                     }}
                 >
                     <div className="grid grid-cols-2 gap-2">
@@ -875,13 +915,22 @@ function Pagamentos({ os }: { os: OsFull }) {
                         />
                         {Number(data.installments) > 1 ? '1ª parcela recebida agora' : 'Recebido agora'}
                     </label>
-                    <button
-                        type="submit"
-                        disabled={processing}
-                        className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[3px] border border-green-800 bg-green-700 text-[13px] font-semibold text-white disabled:opacity-60 md:h-8"
-                    >
-                        <CircleCheck className="size-4" /> Registrar pagamento
-                    </button>
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setOpen(false)}
+                            className="inline-flex h-11 flex-1 items-center justify-center rounded-[3px] border border-[#c9cdd3] text-[13px] font-semibold md:h-8"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={processing}
+                            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-[3px] border border-green-800 bg-green-700 text-[13px] font-semibold text-white disabled:opacity-60 md:h-8"
+                        >
+                            <CircleCheck className="size-4" /> Registrar
+                        </button>
+                    </div>
                 </form>
             )}
         </div>
@@ -895,6 +944,11 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const isMechanic = auth.user.role === 'mecanico';
     const [busy, setBusy] = useState(false);
     const [cadastro, setCadastro] = useState<'checkin' | 'edit' | null>(null);
+    // "Enviar orçamento ao cliente": WhatsApp ou impresso (cliente esperando na sala)
+    const [sending, setSending] = useState(false);
+    const draft = useRef<BudgetDraft>({ items: {}, discount: null });
+    // "Lançar pagamento" do aviso de orçamento aprovado abre o formulário na aba Peças e serviços
+    const [payOpen, setPayOpen] = useState(0);
     const needsInspection = ['recebido', 'diagnostico'].includes(os.status) && !os.inspected_at;
     // o tipo de serviço define a ficha de trabalho: revisão/preventiva = checklist; defeito/outro = diagnóstico
     const work = workFor(os.service_type);
@@ -941,12 +995,6 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const v = os.vehicle;
     const active = os.items.filter((i) => i.approval !== 'recusado');
     const pendingPrice = active.some((i) => !i.unit_price);
-    // conferência dos preços pelo sócio antes de o orçamento ir ao cliente
-    const check = os.price_check;
-    const isPartner = auth.can.master;
-    const needsCheck = !!check?.required && os.status === 'orcamento' && !check.checked_at;
-    const checkRequested = !!check?.requested_at;
-    const blockedSend = needsCheck && !isPartner;
     const pendingExtras = os.items.filter((i) => i.extra && i.approval === null);
     const extrasPriced = pendingExtras.length > 0 && pendingExtras.every((i) => (i.unit_price ?? 0) > 0);
     const canInspect = !['aguardando', 'entregue', 'cancelada'].includes(os.status);
@@ -956,13 +1004,40 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
         router.patch(route('os.status', os.id), { status }, { preserveScroll: true, onError: showError, onFinish: () => setBusy(false) });
     };
 
-    const askCheck = () => {
+    // grava tudo o que foi digitado no orçamento (valores, quantidades e desconto) e anota no histórico
+    const saveBudget = () => {
         setBusy(true);
-        router.post(route('os.price_review', os.id), {}, { preserveScroll: true, onError: showError, onFinish: () => setBusy(false) });
+        const d = draft.current;
+        router.post(
+            route('os.budget.save', os.id),
+            { items: Object.entries(d.items).map(([id, v]) => ({ id: Number(id), ...v })), discount: d.discount },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    draft.current = { items: {}, discount: null };
+                },
+                onError: showError,
+                onFinish: () => setBusy(false),
+            },
+        );
     };
-    const confirmCheck = () => {
+
+    // orçamento entregue ao cliente: a OS passa para "Aguardando aprovação"
+    const sendByPrint = () => {
         setBusy(true);
-        router.post(route('os.price_checked', os.id), {}, { preserveScroll: true, onError: showError, onFinish: () => setBusy(false) });
+        router.patch(
+            route('os.status', os.id),
+            { status: 'aprovacao' },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSending(false);
+                    window.location.href = route('os.print', [os.id, 'cliente']);
+                },
+                onError: showError,
+                onFinish: () => setBusy(false),
+            },
+        );
     };
 
     /** Ação principal da etapa (botão vermelho). Algumas abrem um passo antes de mudar. */
@@ -999,10 +1074,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                     );
                 },
             };
-        if (os.status === 'orcamento' && sensitive && needsCheck) {
-            if (isPartner && checkRequested) return { label: 'Preços conferidos', run: confirmCheck };
-            if (!isPartner) return checkRequested ? null : { label: 'Enviar para o sócio conferir', run: askCheck };
-        }
+        if (os.status === 'orcamento' && sensitive) return { label: 'Enviar orçamento ao cliente', run: () => setSending(true) };
         if (!next) return null;
         return { label: next.label, run: () => setStatus(next.to) };
     })();
@@ -1016,12 +1088,12 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'F8') {
                 e.preventDefault();
-                window.location.href = route('os.print', [os.id, sensitive && !blockedSend ? 'cliente' : work.print]);
+                window.location.href = route('os.print', [os.id, sensitive ? 'cliente' : work.print]);
             }
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [os.id, sensitive, blockedSend, work.print]);
+    }, [os.id, sensitive, work.print]);
 
     // mensagens de WhatsApp prontas para cada etapa
     const first = os.client?.name?.split(' ')[0];
@@ -1051,17 +1123,17 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const waFor: Partial<Record<OsStatus, [string, string]>> = {
         aguardando: ['Confirmar agendamento', scheduledText],
         recebido: ['Avisar que recebemos', arrivedText],
-        orcamento: ['Orçamento no WhatsApp', budgetText],
         aprovacao: ['Reenviar orçamento', budgetText],
         pronto: ['Avisar que está pronto', readyText],
     };
     const waStep = sensitive ? waFor[os.status] : undefined;
-    const wa = waStep && (os.status !== 'orcamento' || (active.length > 0 && !blockedSend)) ? whatsapp(os.client?.phone, waStep[1]) : null;
+    const wa = waStep ? whatsapp(os.client?.phone, waStep[1]) : null;
+    const budgetWa = sensitive && os.status === 'orcamento' ? whatsapp(os.client?.phone, budgetText) : null;
     const waExtra = sensitive && extrasPriced && os.public_url ? whatsapp(os.client?.phone, extraText) : null;
 
     // imprime só a ficha do tipo de serviço desta OS (sem tipo definido, as duas)
     const printTypes: [string, string][] = [
-        ...(sensitive && !blockedSend ? ([['cliente', 'Via do cliente (orçamento / OS)']] as [string, string][]) : []),
+        ...(sensitive ? ([['cliente', 'Via do cliente (orçamento / OS)']] as [string, string][]) : []),
         ['entrada', 'Vistoria de entrada'],
         ...(work.diag ? ([['diagnostico', 'Ficha de diagnóstico']] as [string, string][]) : []),
         ...(work.checklist ? ([['revisao', work.checklistTitle]] as [string, string][]) : []),
@@ -1124,21 +1196,12 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             )}
                         </DropdownMenuContent>
                     </DropdownMenu>
-                    {wa && waStep && (
-                        <Tool
-                            icon={<MessageCircle className="text-green-600" />}
-                            label={waStep[0]}
-                            href={wa}
-                            external
-                            // enviar o orçamento já marca a OS como "aguardando aprovação" (o link passa a aceitar a resposta)
-                            onClick={() => os.status === 'orcamento' && !pendingPrice && setStatus('aprovacao')}
-                        />
-                    )}
+                    {wa && waStep && <Tool icon={<MessageCircle className="text-green-600" />} label={waStep[0]} href={wa} external />}
                     {waExtra && <Tool icon={<MessageCircle className="text-amber-600" />} label="Enviar item complementar" href={waExtra} external />}
                     {sensitive && !['entregue', 'cancelada', 'aguardando'].includes(os.status) && (
                         <Tool icon={<ShoppingCart />} label="Comprar peças" href={route('compras.index', { os: os.id })} />
                     )}
-                    {sensitive && os.public_url && !blockedSend && ['orcamento', 'aprovacao', 'pecas', 'execucao'].includes(os.status) && (
+                    {sensitive && os.public_url && ['orcamento', 'aprovacao', 'pecas', 'execucao'].includes(os.status) && (
                         <Tool
                             icon={<Link2 />}
                             label="Copiar link"
@@ -1216,12 +1279,33 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                         </span>
                     </p>
                 )}
-                {os.approval_name && os.approved_at && !['orcamento', 'aprovacao'].includes(os.status) && (
-                    <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-green-300 bg-green-50 px-3 py-2 text-[13px] dark:border-green-800 dark:bg-green-950/40">
+                {os.approved_at && ['pecas', 'execucao', 'pronto', 'entregue'].includes(os.status) && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-[3px] border border-green-300 bg-green-50 px-3 py-2 text-[13px] dark:border-green-800 dark:bg-green-950/40">
                         <CircleCheck className="size-4 text-green-700" />
-                        <b>Cliente aprovou pelo link</b> em {date(os.approved_at, true)} ({os.approval_name})
-                        {os.approval_note && <span>· “{os.approval_note}”</span>}
-                    </p>
+                        <span>
+                            <b>Orçamento aprovado</b> em {date(os.approved_at, true)}
+                            {os.approval_name && <> pelo link ({os.approval_name})</>}
+                            {os.approval_note && <> · “{os.approval_note}”</>}
+                            {['pecas', 'execucao'].includes(os.status) && <>. O carro voltou para o mecânico.</>}
+                        </span>
+                        {sensitive && (os.billed_total ?? 0) < (os.total ?? 0) && (
+                            <span className="flex flex-wrap items-center gap-2">
+                                <span>
+                                    Próximo passo: <b>pagamento</b> (sinal ou valor completo: Pix, cartão, transferência…).
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        goTab('itens');
+                                        setPayOpen((n) => n + 1);
+                                    }}
+                                    className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-green-800 bg-white px-3 text-[13px] font-semibold text-green-800 md:h-7 dark:bg-zinc-900"
+                                >
+                                    Lançar pagamento
+                                </button>
+                            </span>
+                        )}
+                    </div>
                 )}
                 {pendingExtras.length > 0 && (
                     <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] dark:border-amber-800 dark:bg-amber-950/40">
@@ -1242,53 +1326,13 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                         )}
                     </p>
                 )}
-                {sensitive && os.status === 'orcamento' && check?.checked_at ? (
-                    <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-green-300 bg-green-50 px-3 py-2 text-[13px] dark:border-green-800 dark:bg-green-950/40">
-                        <CircleCheck className="size-4 text-green-700" />
-                        <b>Preços conferidos</b>
-                        {check.checked_by && <span>por {check.checked_by}</span>} em {date(check.checked_at, true)}.
+                {sensitive && os.status === 'orcamento' && !os.rejected_at && (
+                    <p className="flex items-center gap-2 rounded-[3px] border border-violet-300 bg-violet-50 px-3 py-2 text-[13px] dark:border-violet-800 dark:bg-violet-950/40">
                         <span>
-                            Pode enviar: <b>Orçamento no WhatsApp</b> ou imprima a via do cliente.
+                            O mecânico enviou o diagnóstico. Lance os valores em <b>Peças e serviços</b> e clique em{' '}
+                            <b>Enviar orçamento ao cliente</b>: pelo WhatsApp ou impresso, se o cliente estiver esperando.
                         </span>
                     </p>
-                ) : sensitive && os.status === 'orcamento' && needsCheck && checkRequested ? (
-                    isPartner ? (
-                        <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-medium dark:border-amber-800 dark:bg-amber-950/40">
-                            <Hourglass className="size-4 shrink-0" />
-                            <span>
-                                O balcão pediu para você <b>conferir os preços</b>. Veja a aba <b>Peças e serviços</b>, ajuste o que precisar e clique
-                                em <b>Preços conferidos</b>.
-                            </span>
-                        </p>
-                    ) : (
-                        <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-medium dark:border-amber-800 dark:bg-amber-950/40">
-                            <Hourglass className="size-4 shrink-0" />
-                            <span>
-                                Aguardando o sócio conferir os preços (pedido em {date(check!.requested_at, true)}). Se mudar algum valor, envie para
-                                conferir de novo.
-                            </span>
-                        </p>
-                    )
-                ) : (
-                    sensitive &&
-                    os.status === 'orcamento' &&
-                    !os.rejected_at && (
-                        <p className="flex items-center gap-2 rounded-[3px] border border-violet-300 bg-violet-50 px-3 py-2 text-[13px] dark:border-violet-800 dark:bg-violet-950/40">
-                            <span>
-                                {blockedSend ? (
-                                    <>
-                                        O mecânico enviou o diagnóstico. Lance os valores em <b>Peças e serviços</b> e clique em{' '}
-                                        <b>Enviar para o sócio conferir</b>. Depois que ele confirmar, o orçamento vai para o cliente.
-                                    </>
-                                ) : (
-                                    <>
-                                        O mecânico enviou o diagnóstico. Lance os valores em <b>Peças e serviços</b> e clique em{' '}
-                                        <b>Orçamento no WhatsApp</b> (ou imprima a via do cliente).
-                                    </>
-                                )}
-                            </span>
-                        </p>
-                    )
                 )}
 
                 <Block
@@ -1561,7 +1605,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                                 </thead>
                                                 <tbody>
                                                     {os.items.map((i) => (
-                                                        <ItemRow key={`${i.id}-${i.unit_price}-${i.quantity}`} item={i} osId={os.id} />
+                                                        <ItemRow key={`${i.id}-${i.unit_price}-${i.quantity}`} item={i} osId={os.id} draft={draft} />
                                                     ))}
                                                     {!os.items.length && (
                                                         <tr>
@@ -1627,10 +1671,16 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                 {sensitive && (
                                     <div className="grid content-start gap-3">
                                         <Block title="Totais">
-                                            <Totais key={`${os.total}-${os.down_payment}-${os.discount}`} os={os} />
+                                            <Totais
+                                                key={`${os.total}-${os.down_payment}-${os.discount}`}
+                                                os={os}
+                                                draft={draft}
+                                                onSave={saveBudget}
+                                                saving={busy}
+                                            />
                                         </Block>
                                         <Block title="Pagamentos">
-                                            <Pagamentos key={`${os.total}-${os.billed_total}`} os={os} />
+                                            <Pagamentos key={`${os.total}-${os.billed_total}`} os={os} openSignal={payOpen} />
                                         </Block>
                                     </div>
                                 )}
@@ -1697,6 +1747,49 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                     </div>
                 </>
             )}
+
+            <Dialog open={sending} onOpenChange={(o) => !busy && setSending(o)}>
+                <DialogContent className="rounded-[4px] sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Enviar orçamento ao cliente</DialogTitle>
+                    </DialogHeader>
+                    <p className="text-[14px] text-zinc-700 dark:text-zinc-300">
+                        OS {os.number} · {car} · total <b>{money(os.total)}</b>. Como o cliente vai receber?
+                    </p>
+                    <div className="grid gap-2.5">
+                        {budgetWa ? (
+                            <a
+                                href={budgetWa}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => {
+                                    setSending(false);
+                                    setStatus('aprovacao');
+                                }}
+                                className="flex h-14 items-center justify-center gap-2 rounded-[4px] bg-[#1f9d55] text-[16px] font-bold text-white md:h-12 md:text-[15px]"
+                            >
+                                <MessageCircle className="size-5" /> Enviar pelo WhatsApp
+                            </a>
+                        ) : (
+                            <p className="rounded-[3px] border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] dark:border-amber-800 dark:bg-amber-950/40">
+                                Cliente sem telefone no cadastro: para mandar pelo WhatsApp, complete o cadastro.
+                            </p>
+                        )}
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={sendByPrint}
+                            className="flex h-14 items-center justify-center gap-2 rounded-[4px] border border-[#c9cdd3] bg-white text-[16px] font-bold text-zinc-900 disabled:opacity-60 md:h-12 md:text-[15px] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                        >
+                            <Printer className="size-5" /> Imprimir (cliente na sala de espera)
+                        </button>
+                    </div>
+                    <p className="text-[12px] text-zinc-500">
+                        A OS passa para <b>Aguardando aprovação</b>. Pelo WhatsApp, o cliente aprova item por item no link. Se ele aprovar na hora,
+                        clique em <b>Cliente aprovou tudo</b>.
+                    </p>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={cadastro !== null} onOpenChange={(o) => !o && setCadastro(null)}>
                 <DialogContent className="max-h-[92vh] overflow-y-auto rounded-[4px] sm:max-w-2xl">

@@ -43,8 +43,8 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
   1. Agendado: pelo bot, pelo site (`/agendar`) ou pelo balcão. Só dados básicos (nome, telefone, carro/ano, placa opcional, tipo, relato, horário). **O agendamento já cria a OS**; cliente e carro entram no cadastro sozinhos (`app/Support/OsIntake.php`). Na Nova OS dá para achar o cliente que já veio por nome, CPF, telefone ou placa.
   2. Recebido: o balcão clica em "Cliente chegou", confere a **placa (obrigatória aqui)** e completa o cadastro. O cadastro pode ser editado a qualquer momento. Se a placa já existir, a OS passa para o carro já cadastrado.
   3. Em diagnóstico: o mecânico faz **primeiro a vistoria de entrada** (km, combustível, itens, avarias) e só depois consegue "Enviar para o balcão".
-  4. Aguardando orçamento: o balcão lança os valores (margem manual, por enquanto) e clica em "Enviar para o sócio conferir". O sócio olha na própria OS (menu Atendimento › Preços para conferir), ajusta se precisar e clica em "Preços conferidos"; só então o balcão manda o link pelo WhatsApp ou imprime a via do cliente. Se o balcão mudar valor depois, precisa conferir de novo. O sócio pode enviar direto. Itens complementares na execução não passam pela conferência. Desliga com `CONFERENCIA_SOCIO=false`.
-  5. Aguardando aprovação: o cliente aprova **item por item** no link. Não aprovou nada → volta para o balcão (se cobrar diagnóstico, o balcão inclui o item "Taxa de diagnóstico").
+  4. Aguardando orçamento: o balcão lança os valores (margem manual, por enquanto) e clica em **Salvar orçamento** (grava valores e desconto e anota no histórico; dá para enviar ou imprimir depois). Depois, **Enviar orçamento ao cliente**: pelo WhatsApp (link para aprovar item por item) ou **Imprimir** a via do cliente (cliente na sala de espera). As duas opções passam a OS para "Aguardando aprovação". **Não existe conferência de preços pelo sócio** (foi tirada a pedido do dono: o sócio confere junto com o balcão na hora).
+  5. Aguardando aprovação: o cliente aprova **item por item** no link. Não aprovou nada → volta para o balcão (se cobrar diagnóstico, o balcão inclui o item "Taxa de diagnóstico"). Aprovou → a OS mostra **"Orçamento aprovado"** e volta para o mecânico.
   6. Aguardando peças (opcional): ao lançar a compra ligada à OS, ela volta sozinha para execução.
   7. Em execução: item novo vira **complementar**; o cliente aprova pelo link sem parar o que já foi aprovado.
   8. Pronto. 9. Entregue (balcão).
@@ -60,6 +60,7 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
   - o equilíbrio dos sócios compara aportes − retiradas com a parte ideal pela participação (%);
   - pagamentos da OS e compras de peças viram lançamentos automaticamente.
   - entrada pode ser **vinculada a uma OS** (puxa cliente e o valor que falta); o pagamento aparece na própria OS. Despesa nunca é ligada a OS;
+  - **na OS, o pagamento é a etapa depois da aprovação** (peças, execução, pronto ou entregue): sinal ou valor completo, Pix, cartão, transferência. Antes disso o balcão não lança (o sócio pode). O "+ Lançar pagamento" fica discreto e pede confirmação antes de registrar;
   - o painel lista **carros prontos/entregues sem pagamento lançado** (`Finance::ordersToReceive`);
   - despesa paga do bolso do sócio vira **aporte** dele, e receita que ficou com o sócio vira **retirada** (ligadas ao lançamento: excluir/estornar desfaz);
   - "Baixar" pede a data e a forma de pagamento.

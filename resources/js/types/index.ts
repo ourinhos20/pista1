@@ -29,7 +29,6 @@ export interface SharedData {
     auth: Auth;
     flash: { success?: string | null; error?: string | null };
     onlineNew: number;
-    priceReview?: number;
     [key: string]: unknown;
 }
 
@@ -119,7 +118,6 @@ export interface OsCard {
     inspected: boolean;
     work_done?: boolean;
     online_new: boolean;
-    price_review?: boolean;
 }
 
 export interface OsEvent {
@@ -166,7 +164,6 @@ export interface OsFull extends OsCard {
     paid_total?: number;
     billed_total?: number;
     costs?: { purchases: number };
-    price_check?: { required: boolean; requested_at: string | null; checked_at: string | null; checked_by: string | null };
 }
 
 export interface Photo {

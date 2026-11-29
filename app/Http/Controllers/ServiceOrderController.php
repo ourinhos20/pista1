@@ -61,9 +61,6 @@ class ServiceOrderController extends Controller
         } elseif ($status !== 'todas') {
             $query->where('status', $status);
         }
-        if ($request->boolean('conferir')) {
-            $query->where('status', OsStatus::Orcamento)->whereNotNull('price_review_at')->whereNull('price_checked_at');
-        }
         if ($origem === 'online') {
             $query->whereIn('origin', ['site', 'bot']);
         } elseif (in_array($origem, ['balcao', 'site', 'bot'], true)) {
@@ -89,7 +86,7 @@ class ServiceOrderController extends Controller
 
         return Inertia::render('os/index', [
             'orders' => $query->limit(100)->get()->map(fn ($os) => OsPresenter::card($os, $user)),
-            'filters' => ['status' => $status ?: 'abertas', 'q' => $q, 'origem' => $origem, 'conferir' => $request->boolean('conferir')],
+            'filters' => ['status' => $status ?: 'abertas', 'q' => $q, 'origem' => $origem],
             'today' => $today,
         ]);
     }
@@ -181,15 +178,38 @@ class ServiceOrderController extends Controller
             'discount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $os->fill($data);
-        $discountChanged = $os->isDirty('discount');
-        $os->save();
-        // desconto muda o valor do orçamento: se o balcão mexer depois da conferência, o sócio confere de novo
-        if ($discountChanged) {
-            $os->resetPriceCheck($request->user());
-        }
+        $os->update($data);
 
         return back()->with('success', 'OS atualizada.');
+    }
+
+    /**
+     * "Salvar orçamento" (balcão/sócio): grava de uma vez os valores, quantidades e o desconto digitados
+     * e anota no histórico. Fica salvo na OS para enviar ou imprimir depois.
+     */
+    public function saveBudget(Request $request, ServiceOrder $os): RedirectResponse
+    {
+        $data = $request->validate([
+            'items' => ['array'],
+            'items.*.id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            'discount' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        DB::transaction(function () use ($os, $data) {
+            foreach ($data['items'] ?? [] as $row) {
+                $os->items()->whereKey($row['id'])->update(['quantity' => $row['quantity'], 'unit_price' => $row['unit_price']]);
+            }
+            if (array_key_exists('discount', $data) && $data['discount'] !== null) {
+                $os->update(['discount' => $data['discount']]);
+            }
+        });
+
+        $total = $os->fresh('items')->total();
+        $os->logEvent($request->user(), 'Orçamento salvo na OS: R$ '.number_format($total, 2, ',', '.'));
+
+        return back()->with('success', 'Orçamento salvo. Pode enviar ao cliente ou imprimir quando quiser.');
     }
 
     private function cadastroRules(bool $plateRequired): array
@@ -359,9 +379,6 @@ class ServiceOrderController extends Controller
             }
             if ($new === OsStatus::Aprovacao) {
                 $this->assertPriced($os, $fail);
-                if ($os->needsPriceCheck()) {
-                    $fail('O sócio precisa conferir os preços antes de o orçamento ir para o cliente.');
-                }
             }
         }
 
@@ -398,7 +415,6 @@ class ServiceOrderController extends Controller
         return back()->with('success', 'OS assumida.');
     }
 
-    /** Exclui várias OS marcadas na lista (só sócios). */
     private function assertPriced(ServiceOrder $os, callable $fail): void
     {
         $active = $os->items->where('approval', '!=', 'recusado');
@@ -410,32 +426,7 @@ class ServiceOrderController extends Controller
         }
     }
 
-    /** Balcão: "Enviar para o sócio conferir" depois de lançar os valores. */
-    public function askPriceCheck(Request $request, ServiceOrder $os): RedirectResponse
-    {
-        abort_unless($os->status === OsStatus::Orcamento, 422, 'A conferência é feita no orçamento.');
-        $os->loadMissing('items');
-        $this->assertPriced($os, fn (string $msg) => throw ValidationException::withMessages(['status' => $msg]));
-
-        $os->forceFill(['price_review_at' => now(), 'price_checked_at' => null, 'price_checked_by' => null])->save();
-        $os->logEvent($request->user(), 'Pediu ao sócio para conferir os preços');
-
-        return back()->with('success', 'Enviado para o sócio conferir. Quando ele confirmar, o orçamento pode ir para o cliente.');
-    }
-
-    /** Sócio: "Preços conferidos" (ajustou o que precisava direto nos itens). */
-    public function priceChecked(Request $request, ServiceOrder $os): RedirectResponse
-    {
-        abort_unless($os->status === OsStatus::Orcamento, 422, 'A conferência é feita no orçamento.');
-        $os->loadMissing('items');
-        $this->assertPriced($os, fn (string $msg) => throw ValidationException::withMessages(['status' => $msg]));
-
-        $os->forceFill(['price_review_at' => $os->price_review_at ?? now(), 'price_checked_at' => now(), 'price_checked_by' => $request->user()->id])->save();
-        $os->logEvent($request->user(), 'Preços conferidos pelo sócio: pode enviar ao cliente');
-
-        return back()->with('success', 'Preços conferidos. O balcão já pode enviar o orçamento ao cliente.');
-    }
-
+    /** Exclui várias OS marcadas na lista (só sócios). */
     public function destroyMany(Request $request): RedirectResponse
     {
         $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:200'], 'ids.*' => ['integer']])['ids'];
@@ -487,8 +478,6 @@ class ServiceOrderController extends Controller
         $mechanicTypes = ['entrada', 'diagnostico', 'revisao'];
         abort_unless(in_array($tipo, ['cliente', 'entrada', 'diagnostico', 'revisao'], true), 404);
         abort_if(! $user->canSeeSensitive() && ! in_array($tipo, $mechanicTypes, true), 403);
-        // a via do cliente só sai depois da conferência dos preços (o sócio imprime quando quiser)
-        abort_if($tipo === 'cliente' && ! $user->isMaster() && $os->needsPriceCheck(), 403, 'O sócio precisa conferir os preços antes de imprimir a via do cliente.');
 
         return Inertia::render('print/'.$tipo, [
             'os' => OsPresenter::full($os, $user),

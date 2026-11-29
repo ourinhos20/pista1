@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OsStatus;
 use App\Models\FinanceEntry;
 use App\Models\ServiceOrder;
 use App\Support\Finance;
@@ -10,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Pagamentos de uma OS registrados pelo balcão. Cada pagamento vira uma entrada
@@ -27,6 +29,11 @@ class OsPaymentController extends Controller
             'date' => ['nullable', 'date'],
             'received' => ['boolean'],
         ], ['amount.gt' => 'Informe um valor maior que zero.'], ['amount' => 'valor', 'payment_method' => 'forma de pagamento']);
+
+        // etapa financeira: depois que o cliente aprovou o orçamento (o sócio pode lançar a qualquer momento)
+        if (! $request->user()->isMaster() && ! in_array($os->status, [OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto, OsStatus::Entregue], true)) {
+            throw ValidationException::withMessages(['amount' => 'O pagamento é lançado depois que o cliente aprovar o orçamento.']);
+        }
 
         $os->loadMissing(['client', 'vehicle']);
         $date = ! empty($d['date']) ? Carbon::parse($d['date']) : today();

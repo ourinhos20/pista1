@@ -22,7 +22,7 @@ const STATUSES: OsStatus[] = [
     'cancelada',
 ];
 
-type Filters = { status: string; q: string; origem: string; conferir?: boolean };
+type Filters = { status: string; q: string; origem: string };
 
 /** Filtros rápidos do celular (os mesmos das caixas de seleção do computador). */
 const chips: { label: string; status: string; origem: string; dot?: string }[] = [
@@ -42,7 +42,7 @@ export default function OsIndex({ orders, filters, today = [] }: { orders: OsCar
     // sócio marca várias OS e exclui de uma vez
     const { selection, bar } = useOsBulkDelete();
     // atualiza sozinha a cada minuto: agendamentos novos do site/bot e carros que mudaram de etapa
-    usePoll(60000, { only: ['orders', 'today', 'onlineNew', 'priceReview'] });
+    usePoll(60000, { only: ['orders', 'today', 'onlineNew'] });
     const [q, setQ] = useState(filters.q);
     const [status, setStatus] = useState(filters.status);
     const [origem, setOrigem] = useState(filters.origem ?? '');
@@ -57,7 +57,6 @@ export default function OsIndex({ orders, filters, today = [] }: { orders: OsCar
                     <b className="tabular-nums">{r.number}</b>
                     <OriginTag origin={r.origin} />
                     {r.online_new && <span className="rounded-[2px] bg-[#d42a2a] px-1 text-[10px] font-bold text-white">NOVO</span>}
-                    {r.price_review && <span className="rounded-[2px] bg-amber-400 px-1 text-[10px] font-bold text-zinc-900">CONFERIR PREÇOS</span>}
                 </span>
             ),
             className: 'w-28',

@@ -89,10 +89,6 @@ class OsPresenter
         if ($user->canSeeSensitive() && $os->relationLoaded('items')) {
             $data['total'] = $os->total();
         }
-        if ($user->canSeeSensitive()) {
-            // aguardando o sócio conferir os preços
-            $data['price_review'] = $os->status->value === 'orcamento' && $os->price_review_at && ! $os->price_checked_at;
-        }
 
         return $data;
     }
@@ -104,12 +100,6 @@ class OsPresenter
 
         return [
             ...self::card($os, $user),
-            ...($sensitive ? ['price_check' => [
-                'required' => (bool) config('oficina.conferencia_socio'),
-                'requested_at' => $os->price_review_at?->toIso8601String(),
-                'checked_at' => $os->price_checked_at?->toIso8601String(),
-                'checked_by' => $os->price_checked_at ? $os->priceChecker?->name : null,
-            ]] : []),
             'fuel_level' => $os->fuel_level,
             'diagnosis' => $os->diagnosis,
             'notes' => $os->notes,

@@ -77,9 +77,9 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::get('os/nova', [ServiceOrderController::class, 'create'])->name('os.create');
             Route::post('os', [ServiceOrderController::class, 'store'])->name('os.store');
             Route::patch('os/{os}', [ServiceOrderController::class, 'update'])->name('os.update');
+            Route::post('os/{os}/orcamento', [ServiceOrderController::class, 'saveBudget'])->name('os.budget.save');
             Route::put('os/{os}/cadastro', [ServiceOrderController::class, 'cadastro'])->name('os.cadastro');
             Route::post('os/{os}/chegou', [ServiceOrderController::class, 'checkin'])->name('os.checkin');
-            Route::post('os/{os}/conferencia', [ServiceOrderController::class, 'askPriceCheck'])->name('os.price_review');
             Route::patch('os/{os}/itens/{item}/aprovacao', [ServiceOrderItemController::class, 'approval'])->name('os.items.approval');
             Route::get('clientes/buscar', [ClientController::class, 'lookup'])->name('clientes.lookup');
             Route::put('os/{os}/itens/{item}', [ServiceOrderItemController::class, 'update'])->name('os.items.update');
@@ -126,7 +126,6 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::delete('clientes', [ClientController::class, 'destroyMany'])->name('clientes.destroy_many');
             Route::delete('fornecedores', [SupplierController::class, 'destroyMany'])->name('fornecedores.destroy_many');
             Route::delete('os/{os}', [ServiceOrderController::class, 'destroy'])->name('os.destroy');
-            Route::post('os/{os}/conferido', [ServiceOrderController::class, 'priceChecked'])->name('os.price_checked');
 
             // Financeiro
             Route::get('financeiro', [FinanceController::class, 'dashboard'])->name('financeiro.index');

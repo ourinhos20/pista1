@@ -67,21 +67,58 @@ class PenteFinoTest extends TestCase
             ->where('os.events', fn ($events) => collect($events)->contains(fn ($e) => str_contains((string) $e['note'], 'R$ 1.234,56'))));
     }
 
-    public function test_desconto_do_balcao_depois_da_conferencia_pede_conferir_de_novo(): void
+    public function test_balcao_envia_o_orcamento_direto_sem_conferencia_do_socio(): void
     {
-        $this->os->forceFill(['status' => OsStatus::Orcamento, 'price_review_at' => now(), 'price_checked_at' => now(), 'price_checked_by' => $this->socio->id])->save();
+        $this->os->forceFill(['status' => OsStatus::Orcamento])->save();
+        $this->os->items()->update(['unit_price' => 100, 'approval' => null]);
 
-        // mudar outra coisa não desfaz a conferência
-        $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}"), ['notes' => 'Cliente pediu para ligar antes', 'discount' => $this->os->discount]);
-        $this->assertNotNull($this->os->fresh()->price_checked_at);
+        $this->actingAs($this->balcao)->get($this->p("/os/{$this->os->id}/imprimir/cliente"))->assertOk();
+        $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'aprovacao'])->assertSessionHasNoErrors();
+        $this->assertSame(OsStatus::Aprovacao, $this->os->fresh()->status);
 
-        $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}"), ['discount' => 150]);
-        $this->assertNull($this->os->fresh()->price_checked_at);
+        // a conferência saiu do sistema: sem colunas, sem rotas e sem o menu
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('service_orders', 'price_checked_at'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('os.price_review'));
+        $this->actingAs($this->socio)->get($this->p("/os/{$this->os->id}"))
+            ->assertInertia(fn (Assert $page) => $page->missing('os.price_check')->missing('priceReview'));
+    }
 
-        // o desconto dado pelo sócio não pede conferência
-        $this->os->refresh()->forceFill(['price_review_at' => now(), 'price_checked_at' => now()])->save();
-        $this->actingAs($this->socio)->patch($this->p("/os/{$this->os->id}"), ['discount' => 200]);
-        $this->assertNotNull($this->os->fresh()->price_checked_at);
+    public function test_salvar_orcamento_grava_valores_e_desconto_e_anota_no_historico(): void
+    {
+        $this->os->forceFill(['status' => OsStatus::Orcamento, 'discount' => 0])->save();
+        $item = $this->os->items()->firstOrFail();
+        $outra = ServiceOrder::where('id', '!=', $this->os->id)->whereHas('items')->firstOrFail()->items()->firstOrFail();
+        $antes = $outra->unit_price;
+
+        $this->actingAs($this->balcao)->post($this->p("/os/{$this->os->id}/orcamento"), [
+            'items' => [['id' => $item->id, 'quantity' => 2, 'unit_price' => 150], ['id' => $outra->id, 'quantity' => 1, 'unit_price' => 1]],
+            'discount' => 10,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals(150, (float) $item->fresh()->unit_price);
+        $this->assertEquals(2, (float) $item->fresh()->quantity);
+        $this->assertEquals(10, (float) $this->os->fresh()->discount);
+        $this->assertEquals($antes, $outra->fresh()->unit_price, 'item de outra OS não pode mudar');
+        $this->assertTrue($this->os->events()->where('note', 'like', 'Orçamento salvo na OS: R$%')->exists());
+
+        // mecânico não salva orçamento
+        $this->actingAs($this->mecanico)->post($this->p("/os/{$this->os->id}/orcamento"), ['items' => []])->assertForbidden();
+    }
+
+    public function test_pagamento_so_depois_que_o_cliente_aprova(): void
+    {
+        foreach ([OsStatus::Orcamento, OsStatus::Aprovacao] as $status) {
+            $this->os->forceFill(['status' => $status])->save();
+            $this->actingAs($this->balcao)->post($this->p("/os/{$this->os->id}/pagamentos"), ['amount' => '100', 'payment_method' => 'pix'])
+                ->assertSessionHasErrors('amount');
+        }
+        $this->assertSame(0, FinanceEntry::where('service_order_id', $this->os->id)->count());
+
+        // aprovado: volta para o mecânico e o balcão já lança o sinal
+        $this->os->forceFill(['status' => OsStatus::Execucao])->save();
+        $this->actingAs($this->balcao)->post($this->p("/os/{$this->os->id}/pagamentos"), ['amount' => '100', 'payment_method' => 'pix', 'received' => true])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, FinanceEntry::where('service_order_id', $this->os->id)->count());
     }
 
     public function test_pagamento_no_ultimo_dia_do_mes_entra_no_mes(): void
