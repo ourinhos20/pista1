@@ -3,7 +3,7 @@ import AppLayout from '@/layouts/app-layout';
 import { SERVICE_TYPE, WAITING_FOR, date, km, nextStep, time, workFor } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import type { OsCard, SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowRight, ClipboardCheck, Clock, FileText, Printer, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
@@ -138,6 +138,8 @@ type Seg = 'fila' | 'andamento' | 'agenda';
 export default function AgendaOficina({ fila, andamento, agenda }: { fila: OsCard[]; andamento: OsCard[]; agenda: OsCard[] }) {
     // abre na fila quando tem carro esperando; senão, no que está em andamento
     const [seg, setSeg] = useState<Seg>(fila.length ? 'fila' : 'andamento');
+    // atualiza sozinha a cada minuto: carro que o balcão recebeu já aparece na fila
+    usePoll(60000, { only: ['fila', 'andamento', 'agenda'] });
     const segs: { value: Seg; label: string; rows: OsCard[]; empty: string }[] = [
         { value: 'fila', label: 'Fila', rows: fila, empty: 'Nenhum carro esperando.' },
         { value: 'andamento', label: 'Andamento', rows: andamento, empty: 'Nenhum carro em atendimento.' },

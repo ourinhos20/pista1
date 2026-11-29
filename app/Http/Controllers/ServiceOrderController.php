@@ -181,7 +181,13 @@ class ServiceOrderController extends Controller
             'discount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
-        $os->update($data);
+        $os->fill($data);
+        $discountChanged = $os->isDirty('discount');
+        $os->save();
+        // desconto muda o valor do orçamento: se o balcão mexer depois da conferência, o sócio confere de novo
+        if ($discountChanged) {
+            $os->resetPriceCheck($request->user());
+        }
 
         return back()->with('success', 'OS atualizada.');
     }
@@ -469,7 +475,7 @@ class ServiceOrderController extends Controller
             'public_url' => null, 'payments' => [], 'paid_total' => 0, 'billed_total' => 0,
         ];
 
-        return Inertia::render('print/'.$tipo, ['os' => $os, 'shop' => config('oficina'), 'blank' => true]);
+        return Inertia::render('print/'.$tipo, ['os' => $os, 'shop' => OsPresenter::shop(), 'blank' => true]);
     }
 
     public function print(Request $request, ServiceOrder $os, string $tipo): Response
@@ -486,7 +492,7 @@ class ServiceOrderController extends Controller
 
         return Inertia::render('print/'.$tipo, [
             'os' => OsPresenter::full($os, $user),
-            'shop' => config('oficina'),
+            'shop' => OsPresenter::shop(),
         ]);
     }
 }

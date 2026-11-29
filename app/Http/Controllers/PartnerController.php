@@ -21,8 +21,7 @@ class PartnerController extends Controller
     {
         $m = $request->string('mes')->toString();
         $start = preg_match('/^\d{4}-\d{2}$/', $m) ? Carbon::createFromFormat('Y-m-d', "$m-01")->startOfDay() : now()->startOfMonth();
-        $end = $start->copy()->endOfMonth();
-        $range = [$start->toDateString(), $end->toDateString()];
+        $range = Finance::monthRange($start);
 
         $in = (float) FinanceEntry::where('type', 'entrada')->whereBetween('paid_at', $range)->sum('amount');
         $out = (float) FinanceEntry::where('type', 'saida')->whereBetween('paid_at', $range)->sum('amount');

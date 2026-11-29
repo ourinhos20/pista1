@@ -32,7 +32,7 @@ class PurchaseController extends Controller
 
         $rows = Purchase::with(['supplier:id,name', 'serviceOrder:id', 'items', 'entries'])
             // pesquisa (NF, peça ou nº da OS) procura em todos os meses
-            ->when($q === '', fn ($w) => $w->whereBetween('date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()]))
+            ->when($q === '', fn ($w) => $w->whereBetween('date', Finance::monthRange($start)))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('invoice', 'like', "%{$q}%")
                 ->orWhereHas('items', fn ($i) => $i->where('description', 'like', "%{$q}%"))
                 ->when(ctype_digit($q), fn ($y) => $y->orWhere('service_order_id', (int) $q))))

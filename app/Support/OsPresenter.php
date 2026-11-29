@@ -14,6 +14,31 @@ use App\Models\Vehicle;
  */
 class OsPresenter
 {
+    /**
+     * Dados da oficina que podem ir para a tela (fichas impressas).
+     * Nunca mandar config('oficina') inteiro: lá estão o token do bot e a chave do Google Drive.
+     */
+    public static function shop(): array
+    {
+        return \Illuminate\Support\Arr::only(config('oficina'), ['name', 'phone', 'whatsapp', 'instagram', 'address', 'city', 'hours', 'document', 'terms']);
+    }
+
+    /** Histórico da OS para o mecânico: sem valores (R$) nem o nome completo de quem aprovou. */
+    private static function noteFor(?string $note, bool $sensitive): ?string
+    {
+        if ($sensitive || $note === null) {
+            return $note;
+        }
+        // "Pagamento registrado: R$ 1.234,56 (Pix)" -> "Pagamento registrado"
+        $note = preg_replace('/\s*[·:]?\s*R\$\s?-?[\d.,]+(\s*\([^)]*\))?/u', '', $note);
+        // "Cliente APROVOU pelo link (João da Silva: obs)" -> "Cliente APROVOU pelo link"
+        if (str_starts_with((string) $note, 'Cliente ')) {
+            $note = preg_replace('/\s*\([^)]*\)/u', '', (string) $note, 1);
+        }
+
+        return trim((string) $note, " :·") ?: null;
+    }
+
     public static function client(?Client $c, User $user): ?array
     {
         if (! $c) {
@@ -97,7 +122,8 @@ class OsPresenter
             'inspected_by' => $os->inspector?->name,
             'approved_at' => $os->approved_at?->toIso8601String(),
             'rejected_at' => $os->rejected_at?->toIso8601String(),
-            'approval_name' => $os->approval_name,
+            // mecânico vê só o primeiro nome de quem aprovou
+            'approval_name' => $sensitive ? $os->approval_name : (strtok((string) $os->approval_name, ' ') ?: null),
             'approval_note' => $os->approval_note,
             'photos' => $os->attachments->map(fn ($a) => [...$a->toRow(), 'mine' => $a->uploaded_by === $user->id])->values(),
             'delivered_at' => $os->delivered_at?->toIso8601String(),
@@ -117,7 +143,7 @@ class OsPresenter
             'events' => $os->events->map(fn ($e) => [
                 'id' => $e->id,
                 'status' => $e->status,
-                'note' => $e->note,
+                'note' => self::noteFor($e->note, $sensitive),
                 'user' => $e->user?->name,
                 'created_at' => $e->created_at?->toIso8601String(),
             ])->values(),

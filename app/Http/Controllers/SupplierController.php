@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\FinanceEntry;
 use App\Models\Supplier;
 use Illuminate\Support\Carbon;
+use App\Support\Finance;
 use App\Support\Plate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,7 +43,7 @@ class SupplierController extends Controller
         $start = $all ? null : (preg_match('/^\d{4}-\d{2}$/', $mes) ? Carbon::createFromFormat('Y-m-d', "$mes-01")->startOfDay() : now()->startOfMonth());
 
         $purchases = $supplier->purchases()->with(['supplier:id,name', 'items', 'entries'])
-            ->when($start, fn ($q) => $q->whereBetween('date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()]))
+            ->when($start, fn ($q) => $q->whereBetween('date', Finance::monthRange($start)))
             ->latest('date')->latest('id')->get()
             ->map->toRow();
 

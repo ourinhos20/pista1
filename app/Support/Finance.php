@@ -51,8 +51,15 @@ class Finance
     {
         $statuses ??= [OsStatus::Aprovacao, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto, OsStatus::Entregue];
 
+        // o banco já separa só as OS com saldo a receber (senão, com o tempo, as antigas
+        // sem pagamento sumiriam atrás das centenas de OS já pagas)
+        $items = "(select coalesce(sum(i.quantity * i.unit_price), 0) from service_order_items i where i.service_order_id = service_orders.id and (i.approval is null or i.approval <> 'recusado'))";
+        $billed = "(select coalesce(sum(f.amount), 0) from finance_entries f where f.service_order_id = service_orders.id and f.type = 'entrada')";
+
         return ServiceOrder::with(['items', 'payments', 'client', 'vehicle'])
-            ->whereIn('status', $statuses)->latest('id')->limit(200)->get()
+            ->whereIn('status', $statuses)
+            ->whereRaw("{$items} - coalesce(discount, 0) - {$billed} > 0.009")
+            ->latest('id')->limit(200)->get()
             ->map(function (ServiceOrder $os) {
                 $total = $os->total();
                 $billed = round((float) $os->payments->where('type', 'entrada')->sum('amount'), 2);
@@ -139,6 +146,17 @@ class Finance
         })->values()->all();
 
         return ['partners' => $result, 'total' => $total];
+    }
+
+    /**
+     * Período do mês para filtrar colunas de data. O fim vai até 23:59:59 porque o SQLite
+     * grava a data como "2026-11-30 00:00:00" e, comparando com "2026-11-30", o último dia ficaria de fora.
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function monthRange(Carbon $start): array
+    {
+        return [$start->copy()->startOfMonth()->toDateString(), $start->copy()->endOfMonth()->toDateString().' 23:59:59'];
     }
 
     /** Converte "1.234,56" ou "1234.56" em número. */

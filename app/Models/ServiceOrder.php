@@ -32,6 +32,11 @@ class ServiceOrder extends Model
             $os->status_changed_at ??= now();
         });
 
+        // excluir a OS apaga também os arquivos das fotos (o banco só apagaria o registro)
+        static::deleting(function (self $os) {
+            $os->attachments()->get()->each->delete();
+        });
+
         // marca quando a OS entrou na etapa atual (mostra "parada há X" e acusa gargalos)
         static::updating(function (self $os) {
             if ($os->isDirty('status')) {

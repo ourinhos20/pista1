@@ -82,6 +82,8 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 
 ## Segurança (já configurada — manter)
 - Não recriar cadastro público, "esqueci a senha" nem "excluir minha conta". Quem cria e redefine acessos é o administrador (suporte), na tela Usuários.
+- **Nunca mandar `config('oficina')` inteiro para uma tela Inertia** (tem o token do bot e a chave do Google Drive): usar `OsPresenter::shop()`. As telas Blade públicas só imprimem campos soltos.
+- O histórico da OS que vai para o mecânico passa por `OsPresenter::noteFor` (tira os "R$" e o nome de quem aprovou). Evento novo com valor deve ter o valor no formato `R$ 1.234,56`.
 - **Em produção há CSP com nonce:** todo `<script>` inline em Blade precisa de `nonce="{{ Vite::cspNonce() }}"`.
 - Fotos ficam em `storage/app/private`, reduzidas e sem EXIF/GPS, e só saem por rota autenticada ou pelo link secreto do orçamento.
 - Os dados de demonstração são bloqueados em produção. O primeiro acesso é o administrador, criado com `php artisan pista1:criar-admin` (ele cria os sócios em Usuários). Senha esquecida: o administrador redefine em Usuários; se o administrador não entra, `php artisan pista1:nova-senha email` no terminal do cPanel (não há "esqueci a senha" por e-mail, decisão do dono).

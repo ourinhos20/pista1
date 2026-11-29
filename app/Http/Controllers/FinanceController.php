@@ -42,7 +42,7 @@ class FinanceController extends Controller
     {
         $start = $this->month($request);
         $end = $start->copy()->endOfMonth();
-        $paidIn = fn (string $type) => FinanceEntry::where('type', $type)->whereBetween('paid_at', [$start->toDateString(), $end->toDateString()]);
+        $paidIn = fn (string $type) => FinanceEntry::where('type', $type)->whereBetween('paid_at', Finance::monthRange($start));
 
         $entradas = (float) $paidIn('entrada')->sum('amount');
         $saidas = (float) $paidIn('saida')->sum('amount');
@@ -59,9 +59,8 @@ class FinanceController extends Controller
         // últimos 6 meses (regime de caixa)
         $history = collect(range(5, 0))->map(function ($back) use ($start) {
             $s = $start->copy()->subMonthsNoOverflow($back);
-            $e = $s->copy()->endOfMonth();
-            $in = (float) FinanceEntry::where('type', 'entrada')->whereBetween('paid_at', [$s->toDateString(), $e->toDateString()])->sum('amount');
-            $out = (float) FinanceEntry::where('type', 'saida')->whereBetween('paid_at', [$s->toDateString(), $e->toDateString()])->sum('amount');
+            $in = (float) FinanceEntry::where('type', 'entrada')->whereBetween('paid_at', Finance::monthRange($s))->sum('amount');
+            $out = (float) FinanceEntry::where('type', 'saida')->whereBetween('paid_at', Finance::monthRange($s))->sum('amount');
 
             return ['month' => $s->format('Y-m'), 'in' => round($in, 2), 'out' => round($out, 2), 'result' => round($in - $out, 2)];
         });
@@ -112,8 +111,8 @@ class FinanceController extends Controller
             $query->whereNull('paid_at')->whereDate('due_date', '<', today());
         } else {
             $query->where(function ($w) use ($start, $end) {
-                $w->whereBetween('due_date', [$start->toDateString(), $end->toDateString()])
-                    ->orWhereBetween('paid_at', [$start->toDateString(), $end->toDateString()]);
+                $w->whereBetween('due_date', Finance::monthRange($start))
+                    ->orWhereBetween('paid_at', Finance::monthRange($start));
             });
             if ($situacao === 'pago') {
                 $query->whereNotNull('paid_at');

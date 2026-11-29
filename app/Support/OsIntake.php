@@ -32,8 +32,12 @@ class OsIntake
             $vehicle = $plate ? Vehicle::where('plate', $plate)->first() : null;
             $vehicle ??= ! empty($d['vehicle_id']) ? Vehicle::find($d['vehicle_id']) : null;
 
-            $client = $vehicle?->client
-                ?? (! empty($d['client_id']) ? Client::find($d['client_id']) : null)
+            // o dono do carro só é usado se for a mesma pessoa (mesmo telefone ou sem telefone para comparar).
+            // Placa digitada errada no site ou carro vendido: o pedido fica com quem agendou, sem perder o contato.
+            $owner = $vehicle?->client;
+            $sameOwner = $owner && (! $phone || ! $owner->phone || substr($owner->phone, -8) === substr($phone, -8));
+            $client = (! empty($d['client_id']) ? Client::find($d['client_id']) : null)
+                ?? ($sameOwner ? $owner : null)
                 ?? ($phone ? Client::where('phone', $phone)->first() : null);
 
             if (! $client) {
@@ -77,6 +81,9 @@ class OsIntake
 
             $via = ['balcao' => 'pelo balcão', 'site' => 'pelo site', 'bot' => 'pelo bot do WhatsApp'][$origin] ?? '';
             $os->logEvent($user, trim("OS aberta {$via}").($arrived ? ' · cliente já na oficina' : ''));
+            if ($owner && $owner->id !== $client->id) {
+                $os->logEvent($user, "Atenção: a placa {$vehicle->plate} está cadastrada para outro cliente ({$owner->firstName()}). Confira a placa e o dono do carro na chegada.");
+            }
 
             return $os;
         });

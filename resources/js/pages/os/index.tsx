@@ -5,7 +5,7 @@ import AppLayout from '@/layouts/app-layout';
 import { SERVICE_TYPE, STATUS, date, lateBooking, time } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import type { OsCard, OsStatus } from '@/types';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 
@@ -41,6 +41,8 @@ const chips: { label: string; status: string; origem: string; dot?: string }[] =
 export default function OsIndex({ orders, filters, today = [] }: { orders: OsCard[]; filters: Filters; today?: OsCard[] }) {
     // sócio marca várias OS e exclui de uma vez
     const { selection, bar } = useOsBulkDelete();
+    // atualiza sozinha a cada minuto: agendamentos novos do site/bot e carros que mudaram de etapa
+    usePoll(60000, { only: ['orders', 'today', 'onlineNew', 'priceReview'] });
     const [q, setQ] = useState(filters.q);
     const [status, setStatus] = useState(filters.status);
     const [origem, setOrigem] = useState(filters.origem ?? '');
