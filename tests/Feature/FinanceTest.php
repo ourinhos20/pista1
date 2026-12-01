@@ -132,6 +132,50 @@ class FinanceTest extends TestCase
         $this->assertSame($caixa, Finance::cashBalance());
     }
 
+    public function test_socio_corrige_valor_de_investimento_e_de_pro_labore(): void
+    {
+        $p1 = Partner::where('name', 'Sócio 1')->first();
+        $this->actingAs($this->master)->post($this->p('/financeiro/socios/movimentos'), [
+            'partner_id' => $p1->id, 'type' => 'aporte', 'amount' => '50.000,00', 'date' => today()->toDateString(), 'description' => 'Investimento inicial',
+        ])->assertSessionHasNoErrors();
+        $mov = PartnerMovement::where('type', 'aporte')->latest('id')->firstOrFail();
+        $antes = collect(Finance::partnerBalance()['partners'])->firstWhere('id', $p1->id)['net'];
+
+        // valor lançado errado: corrige para 5.000
+        $this->put($this->p("/financeiro/socios/movimentos/{$mov->id}"), [
+            'partner_id' => $p1->id, 'type' => 'aporte', 'amount' => '5.000,00', 'date' => today()->toDateString(), 'description' => 'Investimento inicial',
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertEquals(5000, $mov->fresh()->amount);
+        $this->assertSame(round($antes - 45000, 2), collect(Finance::partnerBalance()['partners'])->firstWhere('id', $p1->id)['net']);
+
+        // pró-labore: corrige junto a despesa dele
+        $this->post($this->p('/financeiro/socios/movimentos'), [
+            'partner_id' => $p1->id, 'type' => 'prolabore', 'amount' => '1.000,00', 'date' => today()->toDateString(), 'payment_method' => 'pix',
+        ])->assertSessionHasNoErrors();
+        $pl = PartnerMovement::where('type', 'prolabore')->latest('id')->firstOrFail();
+        $this->put($this->p("/financeiro/socios/movimentos/{$pl->id}"), [
+            'partner_id' => $p1->id, 'type' => 'prolabore', 'amount' => '1.500,00', 'date' => today()->toDateString(), 'payment_method' => 'transferencia',
+        ])->assertSessionHasNoErrors();
+        $this->assertEquals(1500, $pl->fresh()->amount);
+        $this->assertEquals(1500, FinanceEntry::find($pl->finance_entry_id)->amount);
+        $this->assertSame('transferencia', FinanceEntry::find($pl->finance_entry_id)->payment_method);
+        // pró-labore não vira investimento
+        $this->put($this->p("/financeiro/socios/movimentos/{$pl->id}"), [
+            'partner_id' => $p1->id, 'type' => 'aporte', 'amount' => '1.500,00', 'date' => today()->toDateString(),
+        ])->assertSessionHasErrors('type');
+
+        // o que veio de um lançamento (conta paga do bolso) se altera no lançamento
+        $this->post($this->p('/financeiro/lancamentos'), [
+            'type' => 'saida', 'category' => 'ferramentas', 'description' => 'Macaco hidráulico', 'amount' => '800', 'due_date' => today()->toDateString(),
+            'paid' => true, 'paid_at' => today()->toDateString(), 'partner_id' => $p1->id,
+        ])->assertSessionHasNoErrors();
+        $doBolso = PartnerMovement::whereNotNull('finance_entry_id')->where('type', 'aporte')->latest('id')->firstOrFail();
+        $this->put($this->p("/financeiro/socios/movimentos/{$doBolso->id}"), [
+            'partner_id' => $p1->id, 'type' => 'aporte', 'amount' => '1', 'date' => today()->toDateString(),
+        ])->assertSessionHas('error');
+        $this->assertEquals(800, $doBolso->fresh()->amount);
+    }
+
     public function test_aporte_entra_no_saldo_de_caixa(): void
     {
         $before = Finance::cashBalance();

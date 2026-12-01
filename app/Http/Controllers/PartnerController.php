@@ -56,7 +56,7 @@ class PartnerController extends Controller
                 'month' => round((float) ($plMonth[$p['id']] ?? 0), 2),
                 'year' => round((float) ($plYear[$p['id']] ?? 0), 2),
             ], $balance['partners']),
-            'movements' => PartnerMovement::with('partner:id,name')->latest('date')->latest('id')->limit(200)->get()->map(fn ($mv) => [
+            'movements' => PartnerMovement::with(['partner:id,name', 'financeEntry:id,payment_method'])->latest('date')->latest('id')->limit(200)->get()->map(fn ($mv) => [
                 'id' => $mv->id,
                 'partner' => $mv->partner?->name,
                 'partner_id' => $mv->partner_id,
@@ -65,6 +65,7 @@ class PartnerController extends Controller
                 'date' => $mv->date->toDateString(),
                 'description' => $mv->description,
                 'from_entry' => (bool) $mv->finance_entry_id,
+                'payment_method' => $mv->financeEntry?->payment_method,
             ]),
             'partners' => Partner::orderBy('id')->get(['id', 'name', 'share', 'active', 'user_id']),
             'users' => User::where('role', 'master')->orderBy('name')->get(['id', 'name']),
@@ -118,6 +119,42 @@ class PartnerController extends Controller
         PartnerMovement::create([...collect($d)->except('payment_method')->all(), 'created_by' => $userId]);
 
         return back()->with('success', $d['type'] === 'aporte' ? 'Investimento registrado.' : 'Retirada registrada.');
+    }
+
+    /** Corrige uma movimentação (valor, data, sócio, descrição). O pró-labore corrige junto a despesa dele. */
+    public function updateMovement(Request $request, PartnerMovement $movement): RedirectResponse
+    {
+        // o que veio de um lançamento (despesa/receita paga do bolso do sócio) se corrige no próprio lançamento
+        if ($movement->finance_entry_id && $movement->type !== 'prolabore') {
+            return back()->with('error', 'Este movimento veio de um lançamento do financeiro. Altere o lançamento em Lançamentos e contas.');
+        }
+
+        $request->merge(['amount' => Finance::parseMoney($request->input('amount'))]);
+        $d = $request->validate([
+            'partner_id' => ['required', Rule::exists('partners', 'id')],
+            'type' => ['required', $movement->type === 'prolabore' ? Rule::in(['prolabore']) : Rule::in(['aporte', 'retirada'])],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
+            'date' => ['required', 'date'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'payment_method' => ['nullable', Rule::in(array_keys(Finance::METHODS))],
+        ], ['amount.gt' => 'Informe um valor maior que zero.'], ['partner_id' => 'sócio', 'amount' => 'valor', 'date' => 'data']);
+
+        DB::transaction(function () use ($movement, $d) {
+            $movement->update(collect($d)->except('payment_method')->all());
+            if ($movement->type === 'prolabore' && $movement->finance_entry_id) {
+                $partner = Partner::find($d['partner_id']);
+                FinanceEntry::whereKey($movement->finance_entry_id)->update([
+                    'amount' => $d['amount'],
+                    'due_date' => $d['date'],
+                    'paid_at' => $d['date'],
+                    'party' => $partner?->name,
+                    'payment_method' => $d['payment_method'] ?? null,
+                    ...(! empty($d['description']) ? ['description' => $d['description']] : []),
+                ]);
+            }
+        });
+
+        return back()->with('success', 'Movimentação alterada.');
     }
 
     public function destroyMovement(PartnerMovement $movement): RedirectResponse

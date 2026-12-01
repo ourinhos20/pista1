@@ -18,4 +18,10 @@ class PartnerMovement extends Model
     {
         return $this->belongsTo(Partner::class);
     }
+
+    /** Lançamento do financeiro ligado (pró-labore, ou despesa/receita paga do bolso do sócio). */
+    public function financeEntry(): BelongsTo
+    {
+        return $this->belongsTo(FinanceEntry::class);
+    }
 }

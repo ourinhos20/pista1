@@ -1,13 +1,13 @@
-import { ask } from '@/components/ask-dialog';
+import { ask, tell } from '@/components/ask-dialog';
 import { Block, Field, Grid, Tool, selectCls, type Col } from '@/components/erp';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { dateBr, monthLabel, todayIso } from '@/lib/finance';
+import { dateBr, moneyInput, monthLabel, todayIso } from '@/lib/finance';
 import { PAYMENT, money } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import { Head, router, useForm } from '@inertiajs/react';
-import { ArrowDownToLine, ArrowUpFromLine, Save, Trash2, UserCog, Wallet } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Pencil, Save, Trash2, UserCog, Wallet } from 'lucide-react';
 import { useState } from 'react';
 
 type Bal = { id: number; name: string; share: number; aportes: number; retiradas: number; net: number };
@@ -42,6 +42,7 @@ type Mov = {
     date: string;
     description: string | null;
     from_entry: boolean;
+    payment_method?: string | null;
 };
 type P = { id: number; name: string; share: number; active: boolean; user_id: number | null };
 
@@ -57,24 +58,44 @@ interface Props {
 
 const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 
-function MovementForm({ type, partners, onDone }: { type: MovType; partners: P[]; onDone: () => void }) {
-    const active = partners.filter((p) => p.active);
-    const { data, setData, post, processing, errors } = useForm({
-        type,
-        partner_id: String(active[0]?.id ?? ''),
-        amount: '',
-        date: todayIso(),
-        description: '',
-        payment_method: 'pix',
+function MovementForm({ type, partners, movement, onDone }: { type: MovType; partners: P[]; movement?: Mov; onDone: () => void }) {
+    // ao alterar, o sócio da movimentação aparece mesmo se estiver inativo
+    const active = partners.filter((p) => p.active || p.id === movement?.partner_id);
+    const { data, setData, post, put, processing, errors } = useForm({
+        type: movement?.type ?? type,
+        partner_id: String(movement?.partner_id ?? active[0]?.id ?? ''),
+        amount: movement ? moneyInput(movement.amount) : '',
+        date: movement?.date ?? todayIso(),
+        description: movement?.description ?? '',
+        payment_method: movement?.payment_method ?? 'pix',
     });
+    const kind = data.type as MovType;
     return (
         <form
             className="grid gap-3 sm:grid-cols-2"
             onSubmit={(e) => {
                 e.preventDefault();
-                post(route('financeiro.movements.store'), { preserveScroll: true, onSuccess: onDone });
+                const opts = { preserveScroll: true, onSuccess: onDone };
+                if (movement) put(route('financeiro.movements.update', movement.id), opts);
+                else post(route('financeiro.movements.store'), opts);
             }}
         >
+            {movement && movement.type !== 'prolabore' && (
+                <Field label="Tipo" className="sm:col-span-2">
+                    <div className="grid grid-cols-2 overflow-hidden rounded-[3px] border border-[#b9bec6]">
+                        {(['aporte', 'retirada'] as MovType[]).map((k) => (
+                            <button
+                                key={k}
+                                type="button"
+                                onClick={() => setData('type', k)}
+                                className={cn('h-10 text-[13px] font-semibold md:h-8', data.type === k ? 'bg-zinc-900 text-white' : 'bg-card')}
+                            >
+                                {MOV[k].title}
+                            </button>
+                        ))}
+                    </div>
+                </Field>
+            )}
             <Field label="Sócio *" error={errors.partner_id}>
                 <select className={selectCls} value={data.partner_id} onChange={(e) => setData('partner_id', e.target.value)}>
                     {active.map((p) => (
@@ -101,10 +122,10 @@ function MovementForm({ type, partners, onDone }: { type: MovType; partners: P[]
                 <Input
                     value={data.description}
                     onChange={(e) => setData('description', e.target.value)}
-                    placeholder={type === 'prolabore' ? 'Pró-labore do mês' : ''}
+                    placeholder={kind === 'prolabore' ? 'Pró-labore do mês' : ''}
                 />
             </Field>
-            {type === 'prolabore' && (
+            {kind === 'prolabore' && (
                 <Field label="Forma de pagamento">
                     <select className={selectCls} value={data.payment_method} onChange={(e) => setData('payment_method', e.target.value)}>
                         {Object.entries(PAYMENT).map(([k, v]) => (
@@ -115,14 +136,14 @@ function MovementForm({ type, partners, onDone }: { type: MovType; partners: P[]
                     </select>
                 </Field>
             )}
-            <p className="text-[12px] text-zinc-500 sm:col-span-2">{MOV[type].hint}</p>
+            <p className="text-[12px] text-zinc-500 sm:col-span-2">{MOV[kind].hint}</p>
             <div className="flex justify-end sm:col-span-2">
                 <button
                     type="submit"
                     disabled={processing}
                     className="inline-flex h-11 items-center gap-1.5 rounded-[3px] border border-[#b51f1f] bg-[#d42a2a] px-4 text-[13px] font-semibold text-white md:h-8"
                 >
-                    <Save className="size-4" /> Gravar {MOV[type].label.toLowerCase()}
+                    <Save className="size-4" /> {movement ? 'Salvar alteração' : `Gravar ${MOV[kind].label.toLowerCase()}`}
                 </button>
             </div>
         </form>
@@ -191,6 +212,16 @@ function PartnerRowForm({ p, users }: { p?: P; users: Props['users'] }) {
 
 export default function Socios({ month, balance, prolabore = [], result, movements, partners, users }: Props) {
     const [dialog, setDialog] = useState<MovType | 'socios' | null>(null);
+    // movimentação sendo alterada (o que veio de um lançamento se altera em Lançamentos)
+    const [editing, setEditing] = useState<Mov | null>(null);
+    const canEdit = (r: Mov) => !r.from_entry || r.type === 'prolabore';
+    const openEdit = (r: Mov) =>
+        canEdit(r)
+            ? setEditing(r)
+            : tell(
+                  'Esta movimentação veio de um lançamento do financeiro (conta paga do bolso do sócio). Altere o valor em Financeiro › Lançamentos e contas.',
+                  'Alterar no lançamento',
+              );
     const shareSum = partners.filter((p) => p.active).reduce((s, p) => s + p.share, 0);
     const n = balance.partners.length;
 
@@ -226,26 +257,35 @@ export default function Socios({ month, balance, prolabore = [], result, movemen
         {
             label: '',
             render: (r) =>
-                r.from_entry && r.type !== 'prolabore' ? null : (
-                    <button
-                        title="Excluir"
-                        onClick={async () =>
-                            (await ask(
-                                r.type === 'prolabore'
-                                    ? 'Excluir este pró-labore? A despesa dele sai dos lançamentos.'
-                                    : 'Excluir esta movimentação?',
-                                {
-                                    danger: true,
-                                    okLabel: 'Excluir',
-                                },
-                            )) && router.delete(route('financeiro.movements.destroy', r.id), { preserveScroll: true })
-                        }
-                        className="grid size-9 place-items-center rounded-[3px] text-zinc-500 hover:bg-red-50 hover:text-red-700 md:size-7"
-                    >
-                        <Trash2 className="size-4" />
-                    </button>
+                !canEdit(r) ? null : (
+                    <span className="inline-flex gap-0.5" onClick={(e) => e.stopPropagation()}>
+                        <button
+                            title="Alterar"
+                            onClick={() => openEdit(r)}
+                            className="grid size-9 place-items-center rounded-[3px] text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 md:size-7 dark:hover:bg-zinc-800"
+                        >
+                            <Pencil className="size-4" />
+                        </button>
+                        <button
+                            title="Excluir"
+                            onClick={async () =>
+                                (await ask(
+                                    r.type === 'prolabore'
+                                        ? 'Excluir este pró-labore? A despesa dele sai dos lançamentos.'
+                                        : 'Excluir esta movimentação?',
+                                    {
+                                        danger: true,
+                                        okLabel: 'Excluir',
+                                    },
+                                )) && router.delete(route('financeiro.movements.destroy', r.id), { preserveScroll: true })
+                            }
+                            className="grid size-9 place-items-center rounded-[3px] text-zinc-500 hover:bg-red-50 hover:text-red-700 md:size-7"
+                        >
+                            <Trash2 className="size-4" />
+                        </button>
+                    </span>
                 ),
-            className: 'w-12',
+            className: 'w-24',
             align: 'center',
         },
     ];
@@ -348,11 +388,12 @@ export default function Socios({ month, balance, prolabore = [], result, movemen
 
                     <Block title="Movimentações dos sócios" bodyClassName="p-0">
                         <Grid
+                            onRowClick={openEdit}
                             cols={movCols}
                             rows={movements}
                             rowKey={(r) => r.id}
                             empty="Nenhuma movimentação."
-                            footer={<span>{movements.length} movimentação(ões)</span>}
+                            footer={<span>{movements.length} movimentação(ões) · clique na linha ou no lápis para alterar</span>}
                         />
                     </Block>
                 </div>
@@ -385,6 +426,16 @@ export default function Socios({ month, balance, prolabore = [], result, movemen
                             </table>
                             <p className="text-muted-foreground mt-2 text-[12px]">A participação (%) define a divisão do resultado do mês.</p>
                         </div>
+                    )}
+                </DialogContent>
+            </Dialog>
+            <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
+                <DialogContent className="max-h-[92svh] overflow-y-auto rounded-[4px] sm:max-w-xl">
+                    <DialogHeader>
+                        <DialogTitle>Alterar {editing ? MOV[editing.type].title.toLowerCase() : ''}</DialogTitle>
+                    </DialogHeader>
+                    {editing && (
+                        <MovementForm key={editing.id} type={editing.type} movement={editing} partners={partners} onDone={() => setEditing(null)} />
                     )}
                 </DialogContent>
             </Dialog>

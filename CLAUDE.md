@@ -67,6 +67,7 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
     - **Investimento na oficina** (aporte, no código `aporte`): soma no total investido do sócio;
     - **Retirada**: abate do total investido (serve para ir devolvendo a quem investiu mais);
     - **Pró-labore** (`prolabore`): pagamento mensal do sócio. Vira **despesa paga** (categoria "Pró-labore dos sócios") nos lançamentos, sai do caixa e do resultado do mês, e **não mexe no total investido**. Excluir na tela de sócios exclui a despesa junto. Quadro "Pró-labore" mostra o mês e o ano de cada sócio.
+    - Toda movimentação tem **lápis para alterar** (valor, data, sócio, descrição; o pró-labore corrige a despesa junto) e lixeira. A que veio de um lançamento (conta paga do bolso do sócio) se altera no próprio lançamento. Os lançamentos também têm o lápis.
   - a tela mostra **quanto cada um investiu** (investido − retiradas = Total). **Sem "parte ideal" nem "precisa aportar"** (não há valor combinado de entrada; decisão do dono). A participação (%) só divide o resultado do mês;
   - pagamentos da OS e compras de peças viram lançamentos automaticamente.
   - entrada pode ser **vinculada a uma OS** (puxa cliente e o valor que falta); o pagamento aparece na própria OS. Despesa nunca é ligada a OS;

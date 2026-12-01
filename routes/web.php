@@ -150,6 +150,7 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::post('financeiro/socios', [PartnerController::class, 'storePartner'])->name('financeiro.partners.store');
             Route::put('financeiro/socios/{partner}', [PartnerController::class, 'updatePartner'])->name('financeiro.partners.update');
             Route::post('financeiro/socios/movimentos', [PartnerController::class, 'storeMovement'])->name('financeiro.movements.store');
+            Route::put('financeiro/socios/movimentos/{movement}', [PartnerController::class, 'updateMovement'])->name('financeiro.movements.update');
             Route::delete('financeiro/socios/movimentos/{movement}', [PartnerController::class, 'destroyMovement'])->name('financeiro.movements.destroy');
         });
     });

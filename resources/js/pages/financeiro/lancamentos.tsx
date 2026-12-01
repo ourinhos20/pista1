@@ -9,7 +9,7 @@ import { dateBr, situation, type EntryOptions, type EntryType, type FinanceRow }
 import { money } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import { Head, Link, router } from '@inertiajs/react';
-import { CircleCheck, Minus, Plus, Search, Undo2 } from 'lucide-react';
+import { CircleCheck, Minus, Pencil, Plus, Search, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 
 interface Props extends EntryOptions {
@@ -122,6 +122,23 @@ export default function Lancamentos({ entries, totals, filters, ...options }: Pr
                 );
             },
             className: 'w-36',
+        },
+        {
+            label: '',
+            render: (r) => (
+                <button
+                    title="Alterar"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        setDialog({ type: r.type, entry: r });
+                    }}
+                    className="grid size-9 place-items-center rounded-[3px] text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 md:size-7 dark:hover:bg-zinc-800"
+                >
+                    <Pencil className="size-4" />
+                </button>
+            ),
+            className: 'w-12',
+            align: 'center',
         },
         {
             label: '',
