@@ -6,6 +6,16 @@ import { money } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import { Link, router, useForm } from '@inertiajs/react';
 import { CircleCheck, Save, Trash2 } from 'lucide-react';
+import { useRef } from 'react';
+
+/** Soma meses a uma data AAAA-MM-DD sem pular mês (31/01 + 1 mês = 28/02). */
+function addMonths(iso: string, n: number) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const last = new Date(y, m - 1 + n + 1, 0).getDate();
+    const dt = new Date(y, m - 1 + n, Math.min(d, last));
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+const br = (iso: string) => iso.split('-').reverse().join('/');
 
 /**
  * Inclusão / alteração de entrada ou despesa (com parcelas na inclusão).
@@ -46,6 +56,12 @@ export function EntryForm({
     });
     const err = errors as Record<string, string>;
     const isIn = data.type === 'entrada';
+    // parcelado: a 1ª parcela vence no mês seguinte à compra (enquanto o vencimento não for mudado à mão)
+    const dueTouched = useRef(false);
+    const setInstallments = (v: string) => {
+        const parts = Number(v) || 1;
+        setData((d) => ({ ...d, installments: v, ...(dueTouched.current ? {} : { due_date: parts > 1 ? addMonths(todayIso(), 1) : todayIso() }) }));
+    };
     const n = Number(data.installments) || 1;
     const auto = entry && (entry.purchase_id || entry.service_order_id);
     // a OS atual do lançamento pode já não ter saldo (está quitada), mas continua na lista
@@ -168,11 +184,18 @@ export function EntryForm({
                     />
                 </Field>
                 <Field label={n > 1 ? '1º vencimento *' : 'Vencimento *'} className="sm:col-span-2" error={err.due_date}>
-                    <Input type="date" value={data.due_date} onChange={(e) => setData('due_date', e.target.value)} />
+                    <Input
+                        type="date"
+                        value={data.due_date}
+                        onChange={(e) => {
+                            dueTouched.current = true;
+                            setData('due_date', e.target.value);
+                        }}
+                    />
                 </Field>
                 {!entry ? (
                     <Field label="Parcelas" className="sm:col-span-2">
-                        <select className={selectCls} value={data.installments} onChange={(e) => setData('installments', e.target.value)}>
+                        <select className={selectCls} value={data.installments} onChange={(e) => setInstallments(e.target.value)}>
                             {Array.from({ length: 24 }, (_, i) => i + 1).map((i) => (
                                 <option key={i} value={i}>
                                     {i === 1 ? 'À vista (1x)' : `${i}x mensais`}
@@ -182,6 +205,15 @@ export function EntryForm({
                     </Field>
                 ) : (
                     <div className="sm:col-span-2" />
+                )}
+                {!entry && n > 1 && data.due_date && (
+                    <p className="rounded-[3px] bg-zinc-100 px-3 py-1.5 text-[12px] sm:col-span-6 dark:bg-zinc-800">
+                        {n} parcelas
+                        {Number(data.amount.replace(/\./g, '').replace(',', '.')) > 0 &&
+                            ` de ${money(Number(data.amount.replace(/\./g, '').replace(',', '.')) / n)}`}
+                        : a <b>1ª vence em {br(data.due_date)}</b> e a {n}ª em {br(addMonths(data.due_date, n - 1))}. Para a 1ª parcela ser no ato da
+                        compra, mude o 1º vencimento para hoje.
+                    </p>
                 )}
                 <Field label="Forma de pagamento" className="sm:col-span-2">
                     <select className={selectCls} value={data.payment_method} onChange={(e) => setData('payment_method', e.target.value)}>
