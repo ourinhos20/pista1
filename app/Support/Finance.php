@@ -24,6 +24,7 @@ class Finance
             'aluguel' => 'Aluguel',
             'energia_agua' => 'Energia / água / internet',
             'salarios' => 'Salários e comissões',
+            'prolabore' => 'Pró-labore dos sócios',
             'ferramentas' => 'Ferramentas e equipamentos',
             'impostos' => 'Impostos e taxas',
             'manutencao' => 'Manutenção da oficina',
@@ -117,9 +118,9 @@ class Finance
     }
 
     /**
-     * Equilíbrio dos sócios: compara o que cada um investiu (aportes - retiradas)
-     * com a parte que caberia a ele pela participação. Diferença positiva = investiu
-     * acima da parte dele; negativa = precisa aportar para ficar igual.
+     * Quanto cada sócio investiu: aportes − retiradas (o "Total" de cada um).
+     * Não há valor combinado de entrada: os sócios vão lançando e a tela mostra o total
+     * de cada um (decisão do dono: sem "parte ideal" nem "precisa aportar").
      *
      * @return array{partners: array<int, array<string, mixed>>, total: float}
      */
@@ -137,16 +138,7 @@ class Finance
             return ['id' => $p->id, 'name' => $p->name, 'share' => (float) $p->share, 'aportes' => round($ap, 2), 'retiradas' => round($re, 2), 'net' => round($ap - $re, 2)];
         });
 
-        $total = round($rows->sum('net'), 2);
-        $shareSum = max(0.01, $rows->sum('share'));
-
-        $result = $rows->map(function ($r) use ($total, $shareSum) {
-            $target = round($total * $r['share'] / $shareSum, 2);
-
-            return [...$r, 'target' => $target, 'diff' => round($r['net'] - $target, 2)];
-        })->values()->all();
-
-        return ['partners' => $result, 'total' => $total];
+        return ['partners' => $rows->values()->all(), 'total' => round($rows->sum('net'), 2)];
     }
 
     /**

@@ -111,7 +111,15 @@ export default function OsIndex({ orders, filters, today = [] }: { orders: OsCar
                     </p>
                 )}
                 {!filters.q && today.length > 0 && (
-                    <Block title={`Agendados para hoje · ${today.length}`} bodyClassName="p-0">
+                    <Block
+                        title={`Agendados para hoje · ${today.length}`}
+                        bodyClassName="p-0"
+                        actions={
+                            <Link href={route('agenda.index')} className="text-[12px] font-semibold text-zinc-600 underline-offset-2 hover:underline">
+                                Ver agenda de horários
+                            </Link>
+                        }
+                    >
                         <Grid
                             cols={[
                                 {

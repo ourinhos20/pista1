@@ -142,8 +142,10 @@ Qualquer plataforma de bot que faça "requisição HTTP" (Botconversa, Typebot, 
 2. No bot, configure a requisição:
    - Método `POST`, endereço `https://seudominio.com.br/api/bot/agendamento`;
    - Cabeçalho `Authorization: Bearer <BOT_TOKEN>`;
-   - Corpo JSON com: `nome`, `telefone` (com DDD), `carro`, `ano`, `placa` (opcional), `tipo` (defeito, revisao, preventiva ou outro), `descricao` e `data_hora` (ex.: `10/12/2026 09:00`, opcional).
+   - Corpo JSON com: `nome`, `telefone` (com DDD), `carro`, `ano`, `placa` (opcional), `tipo` (defeito, revisao, preventiva ou outro), `descricao`, `data_hora` (ex.: `10/12/2026 09:00`, opcional) e `agendamento` (`orcamento` ou `servico`; sem ele, revisão/preventiva = serviço e o resto = orçamento).
 3. A resposta traz `mensagem` (ex.: "Agendamento registrado para 10/12 às 09:00"), que o bot pode repetir ao cliente.
+4. **Agenda:** o horário precisa estar livre na agenda (mesmas regras do site). Se estiver cheio, fechado ou fora da grade, a resposta é **409** com `erro` e `sugestoes` (os próximos horários livres, ex.: `["03/12/2026 08:00", ...]`) para o bot oferecer ao cliente.
+5. Para o bot mostrar os horários livres de um dia antes de agendar: `GET https://seudominio.com.br/api/bot/horarios?data=03/12/2026&agendamento=orcamento` (mesmo cabeçalho). Responde `livres` (ex.: `["08:00","08:30"]`) e, se o dia estiver cheio, `sugestoes`.
 
 Com `BOT_TOKEN` vazio, esse endereço fica desligado.
 

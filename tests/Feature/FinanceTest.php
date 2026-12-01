@@ -78,21 +78,58 @@ class FinanceTest extends TestCase
         $this->assertNull($open->fresh()->paid_at);
     }
 
-    public function test_equilibrio_dos_socios(): void
+    public function test_quanto_cada_socio_investiu(): void
     {
         $bal = Finance::partnerBalance();
         $this->assertSame(15700.0, $bal['total']);
         $byName = collect($bal['partners'])->keyBy('name');
-        $this->assertSame(767.19, $byName['Sócio 1']['diff']);
-        $this->assertSame(-532.81, $byName['Sócio 2']['diff']);
+        // total de cada um = aportes − retiradas; sem "parte ideal" nem "precisa aportar"
+        foreach ($byName as $r) {
+            $this->assertSame(round($r['aportes'] - $r['retiradas'], 2), $r['net']);
+            $this->assertArrayNotHasKey('diff', $r);
+            $this->assertArrayNotHasKey('target', $r);
+        }
 
-        // Sócio 2 aporta o que falta e fica em dia
+        // um aporte novo soma no total do sócio
         $p2 = Partner::where('name', 'Sócio 2')->first();
+        $before = $byName['Sócio 2']['net'];
         $this->actingAs($this->master)->post($this->p('/financeiro/socios/movimentos'), [
             'partner_id' => $p2->id, 'type' => 'aporte', 'amount' => '1.300,00', 'date' => '2026-11-24',
         ])->assertSessionHasNoErrors();
         $after = collect(Finance::partnerBalance()['partners'])->keyBy('name');
-        $this->assertGreaterThan(0, $after['Sócio 2']['diff']);
+        $this->assertSame(round($before + 1300, 2), $after['Sócio 2']['net']);
+    }
+
+    public function test_prolabore_e_despesa_da_oficina_e_nao_mexe_no_investido(): void
+    {
+        $p1 = Partner::where('name', 'Sócio 1')->first();
+        $investido = collect(Finance::partnerBalance()['partners'])->firstWhere('id', $p1->id)['net'];
+        $caixa = Finance::cashBalance();
+
+        $this->actingAs($this->master)->post($this->p('/financeiro/socios/movimentos'), [
+            'partner_id' => $p1->id, 'type' => 'prolabore', 'amount' => '2.000,00', 'date' => today()->toDateString(), 'payment_method' => 'pix',
+        ])->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        // vira despesa paga (categoria Pró-labore), sai do caixa, mas o total investido não muda
+        $entry = FinanceEntry::where('category', 'prolabore')->latest('id')->firstOrFail();
+        $this->assertSame('saida', $entry->type);
+        $this->assertEquals(2000, $entry->amount);
+        $this->assertNotNull($entry->paid_at);
+        $this->assertSame(round($caixa - 2000, 2), Finance::cashBalance());
+        $this->assertSame($investido, collect(Finance::partnerBalance()['partners'])->firstWhere('id', $p1->id)['net']);
+
+        // aparece no quadro de pró-labore do mês e nos lançamentos como "pró-labore Sócio 1"
+        $this->get($this->p('/financeiro/socios'))->assertInertia(fn (Assert $page) => $page
+            ->where('prolabore', fn ($rows) => collect($rows)->firstWhere('id', $p1->id)['month'] == 2000));
+        $row = $entry->fresh()->load('partnerMovement.partner')->toRow();
+        $this->assertSame('Sócio 1', $row['paid_to']);
+        $this->assertNull($row['paid_by']);
+
+        // excluir o pró-labore na tela de sócios tira a despesa junto
+        $mov = PartnerMovement::where('type', 'prolabore')->latest('id')->firstOrFail();
+        $this->delete($this->p("/financeiro/socios/movimentos/{$mov->id}"))->assertSessionHasNoErrors();
+        $this->assertNull(FinanceEntry::find($entry->id));
+        $this->assertSame($caixa, Finance::cashBalance());
     }
 
     public function test_aporte_entra_no_saldo_de_caixa(): void

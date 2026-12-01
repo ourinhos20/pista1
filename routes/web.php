@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\AgendarController;
 use App\Http\Controllers\AttachmentController;
 use App\Http\Controllers\BackupController;
@@ -39,6 +40,7 @@ Route::get('orcamento/{token}/foto/{attachment}', [AttachmentController::class, 
 
 // Bot do WhatsApp: cria o agendamento (OS) direto no sistema. Protegido pelo BOT_TOKEN.
 Route::post('api/bot/agendamento', [BotController::class, 'agendamento'])->middleware('throttle:30,1')->name('bot.agendamento');
+Route::get('api/bot/horarios', [BotController::class, 'horarios'])->middleware('throttle:60,1')->name('bot.horarios');
 
 /*
 | Sistema da oficina, num endereço escondido configurável (PAINEL_PATH).
@@ -52,6 +54,7 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
 
         // Todos os perfis (o servidor esconde dados sensíveis do mecânico)
         Route::get('mecanico', [MechanicController::class, 'index'])->name('mecanico.index');
+        Route::get('agenda', [AgendaController::class, 'index'])->name('agenda.index');
         Route::get('buscar-placa', [VehicleController::class, 'lookup'])->name('veiculos.lookup');
         Route::get('catalogo/marcas', [VehicleCatalogController::class, 'brands'])->name('catalogo.marcas');
         Route::get('catalogo/modelos', [VehicleCatalogController::class, 'models'])->name('catalogo.modelos');
@@ -78,6 +81,10 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::post('os', [ServiceOrderController::class, 'store'])->name('os.store');
             Route::patch('os/{os}', [ServiceOrderController::class, 'update'])->name('os.update');
             Route::post('os/{os}/orcamento', [ServiceOrderController::class, 'saveBudget'])->name('os.budget.save');
+            Route::patch('os/{os}/agendamento', [ServiceOrderController::class, 'reschedule'])->name('os.reschedule');
+            Route::get('agenda/horarios', [AgendaController::class, 'slots'])->name('agenda.slots');
+            Route::post('agenda/fechar', [AgendaController::class, 'close'])->name('agenda.close');
+            Route::delete('agenda/fechar', [AgendaController::class, 'reopen'])->name('agenda.reopen');
             Route::put('os/{os}/cadastro', [ServiceOrderController::class, 'cadastro'])->name('os.cadastro');
             Route::post('os/{os}/chegou', [ServiceOrderController::class, 'checkin'])->name('os.checkin');
             Route::patch('os/{os}/itens/{item}/aprovacao', [ServiceOrderItemController::class, 'approval'])->name('os.items.approval');
@@ -127,6 +134,7 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::delete('clientes', [ClientController::class, 'destroyMany'])->name('clientes.destroy_many');
             Route::delete('fornecedores', [SupplierController::class, 'destroyMany'])->name('fornecedores.destroy_many');
             Route::delete('os/{os}', [ServiceOrderController::class, 'destroy'])->name('os.destroy');
+            Route::put('agenda/regras', [AgendaController::class, 'rules'])->name('agenda.rules');
 
             // Financeiro
             Route::get('financeiro', [FinanceController::class, 'dashboard'])->name('financeiro.index');

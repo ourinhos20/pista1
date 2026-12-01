@@ -28,7 +28,7 @@ use Tests\TestCase;
  *  6. O mecânico termina; o balcão recebe o pagamento e entrega o carro.
  *  7. Sócio A usa R$ 2.000 do caixa da oficina para comprar um equipamento.
  *  8. Sócio B compra R$ 10.000 em equipamento com o dinheiro dele (vira aporte).
- *  9. Confere o caixa, a margem da OS e o equilíbrio entre os sócios.
+ *  9. Confere o caixa, a margem da OS e quanto cada sócio investiu.
  */
 class FluxoCompletoTest extends TestCase
 {
@@ -200,13 +200,11 @@ class FluxoCompletoTest extends TestCase
         );
         $this->actingAs($balcao)->get($this->p("/os/{$os->id}"))->assertInertia(fn (Assert $page) => $page->missing('os.costs'));
 
-        // equilíbrio: A colocou 5.000, B colocou 15.000 → a parte de cada um (50%) é 10.000
+        // quanto cada um investiu: A colocou 5.000, B colocou 15.000 (sem "parte ideal")
         $socios = collect(Finance::partnerBalance()['partners'])->keyBy('name');
         $this->assertSame(20000.0, Finance::partnerBalance()['total']);
         $this->assertSame(5000.0, $socios['Sócio A']['net']);
         $this->assertSame(15000.0, $socios['Sócio B']['net']);
-        $this->assertSame(-5000.0, $socios['Sócio A']['diff'], 'A precisa aportar 5.000 para ficar igual');
-        $this->assertSame(5000.0, $socios['Sócio B']['diff']);
 
         // as telas abrem sem erro para quem pode, e barram quem não pode
         $this->actingAs($socioA);

@@ -36,6 +36,7 @@ class FluxoOsTest extends TestCase
         $this->actingAs($this->balcao)->post($this->p('/os'), [
             'name' => 'Marcos Teles', 'phone' => '(14) 99876-5432', 'vehicle_model' => 'Fiat Uno', 'vehicle_year' => '2012',
             'service_type' => 'revisao', 'complaint' => 'Revisão dos 100 mil', 'scheduled_at' => now()->addDay()->format('Y-m-d H:i'),
+            'encaixe' => true, // horário qualquer: entra como encaixe na agenda
         ])->assertSessionHasNoErrors()->assertRedirect();
 
         $client = Client::where('phone', '14998765432')->first();
@@ -384,12 +385,14 @@ class FluxoOsTest extends TestCase
     {
         config(['oficina.bot_token' => 'segredo-do-bot-123']);
 
+        // revisão = serviço: o primeiro horário livre de serviço na agenda
+        $quando = \App\Support\Agenda::suggestions('servico', now())[0]->format('d/m/Y H:i');
         $this->postJson('/api/bot/agendamento', [
             'nome' => 'Paula Mendes', 'telefone' => '(14) 99111-2233', 'carro' => 'Hyundai HB20', 'ano' => '2022',
-            'tipo' => 'Revisão', 'descricao' => 'Quero fazer a revisão dos 30 mil', 'data_hora' => '10/12/2026 09:00',
+            'tipo' => 'Revisão', 'descricao' => 'Quero fazer a revisão dos 30 mil', 'data_hora' => $quando,
         ], ['Authorization' => 'Bearer segredo-do-bot-123'])
             ->assertCreated()
-            ->assertJson(['ok' => true, 'agendado_para' => '10/12/2026 09:00']);
+            ->assertJson(['ok' => true, 'agendado_para' => $quando]);
 
         $os = ServiceOrder::latest('id')->first();
         $this->assertSame('bot', $os->origin);

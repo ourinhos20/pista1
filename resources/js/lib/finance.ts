@@ -17,6 +17,7 @@ export interface FinanceRow {
     os_number: string | null;
     purchase_id: number | null;
     paid_by: string | null;
+    paid_to?: string | null;
     notes: string | null;
     overdue: boolean;
 }

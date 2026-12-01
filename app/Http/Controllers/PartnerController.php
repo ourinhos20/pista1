@@ -10,11 +10,16 @@ use App\Support\Finance;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Sócios: aportes, retiradas, equilíbrio e divisão do resultado (somente master). */
+/**
+ * Sócios (somente master): investimento na oficina (aporte), retirada (abate do investimento),
+ * pró-labore (pagamento mensal do sócio: é despesa da oficina e não mexe no total investido)
+ * e divisão do resultado do mês.
+ */
 class PartnerController extends Controller
 {
     public function index(Request $request): Response
@@ -30,6 +35,12 @@ class PartnerController extends Controller
         $balance = Finance::partnerBalance();
         $shareSum = max(0.01, array_sum(array_column($balance['partners'], 'share')));
 
+        // pró-labore de cada sócio no mês escolhido e no ano
+        $sumBy = fn (string $from, string $to) => PartnerMovement::where('type', 'prolabore')->whereBetween('date', [$from, $to.' 23:59:59']) // o SQLite guarda a data com 00:00:00: o último dia não pode ficar de fora
+            ->selectRaw('partner_id, sum(amount) as total')->groupBy('partner_id')->pluck('total', 'partner_id');
+        $plMonth = $sumBy($start->toDateString(), $start->copy()->endOfMonth()->toDateString());
+        $plYear = $sumBy($start->copy()->startOfYear()->toDateString(), $start->copy()->endOfYear()->toDateString());
+
         return Inertia::render('financeiro/socios', [
             'month' => $start->format('Y-m'),
             'balance' => $balance,
@@ -39,6 +50,12 @@ class PartnerController extends Controller
                 'total' => $result,
                 'split' => array_map(fn ($p) => ['id' => $p['id'], 'name' => $p['name'], 'share' => $p['share'], 'value' => round($result * $p['share'] / $shareSum, 2)], $balance['partners']),
             ],
+            'prolabore' => array_map(fn ($p) => [
+                'id' => $p['id'],
+                'name' => $p['name'],
+                'month' => round((float) ($plMonth[$p['id']] ?? 0), 2),
+                'year' => round((float) ($plYear[$p['id']] ?? 0), 2),
+            ], $balance['partners']),
             'movements' => PartnerMovement::with('partner:id,name')->latest('date')->latest('id')->limit(200)->get()->map(fn ($mv) => [
                 'id' => $mv->id,
                 'partner' => $mv->partner?->name,
@@ -59,19 +76,62 @@ class PartnerController extends Controller
         $request->merge(['amount' => Finance::parseMoney($request->input('amount'))]);
         $d = $request->validate([
             'partner_id' => ['required', Rule::exists('partners', 'id')->where('active', true)],
-            'type' => ['required', Rule::in(['aporte', 'retirada'])],
+            'type' => ['required', Rule::in(['aporte', 'retirada', 'prolabore'])],
             'amount' => ['required', 'numeric', 'gt:0', 'max:9999999'],
             'date' => ['required', 'date'],
             'description' => ['nullable', 'string', 'max:255'],
+            'payment_method' => ['nullable', Rule::in(array_keys(Finance::METHODS))],
         ], ['amount.gt' => 'Informe um valor maior que zero.'], ['partner_id' => 'sócio', 'amount' => 'valor', 'date' => 'data']);
+        $userId = $request->user()->id;
 
-        PartnerMovement::create([...$d, 'created_by' => $request->user()->id]);
+        if ($d['type'] === 'prolabore') {
+            // pró-labore é despesa da oficina: entra nos lançamentos (sai do caixa e do resultado do mês)
+            DB::transaction(function () use ($d, $userId) {
+                $partner = Partner::findOrFail($d['partner_id']);
+                $date = Carbon::parse($d['date']);
+                $meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+                $entry = FinanceEntry::create([
+                    'type' => 'saida',
+                    'category' => 'prolabore',
+                    'description' => ($d['description'] ?? null) ?: "Pró-labore {$partner->name} · {$meses[$date->month - 1]}/{$date->year}",
+                    'party' => $partner->name,
+                    'amount' => $d['amount'],
+                    'due_date' => $date,
+                    'paid_at' => $date,
+                    'payment_method' => $d['payment_method'] ?? null,
+                    'created_by' => $userId,
+                ]);
+                PartnerMovement::create([
+                    'partner_id' => $partner->id,
+                    'finance_entry_id' => $entry->id,
+                    'type' => 'prolabore',
+                    'amount' => $d['amount'],
+                    'date' => $date,
+                    'description' => $entry->description,
+                    'created_by' => $userId,
+                ]);
+            });
 
-        return back()->with('success', $d['type'] === 'aporte' ? 'Aporte registrado.' : 'Retirada registrada.');
+            return back()->with('success', 'Pró-labore registrado.');
+        }
+
+        PartnerMovement::create([...collect($d)->except('payment_method')->all(), 'created_by' => $userId]);
+
+        return back()->with('success', $d['type'] === 'aporte' ? 'Investimento registrado.' : 'Retirada registrada.');
     }
 
     public function destroyMovement(PartnerMovement $movement): RedirectResponse
     {
+        // pró-labore: exclui junto a despesa que ele gerou
+        if ($movement->type === 'prolabore') {
+            DB::transaction(function () use ($movement) {
+                FinanceEntry::whereKey($movement->finance_entry_id)->delete();
+                $movement->delete();
+            });
+
+            return back()->with('success', 'Pró-labore excluído.');
+        }
+
         // o que veio de um lançamento se desfaz no lançamento (excluir ou estornar)
         if ($movement->finance_entry_id) {
             return back()->with('error', 'Este movimento veio de um lançamento do financeiro. Exclua ou estorne o lançamento.');

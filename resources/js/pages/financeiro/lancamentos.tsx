@@ -85,6 +85,11 @@ export default function Lancamentos({ entries, totals, filters, ...options }: Pr
                             ver compra
                         </Link>
                     )}
+                    {r.paid_to && (
+                        <span className="ml-1.5 rounded-[2px] bg-zinc-200 px-1 text-[10px] font-semibold dark:bg-zinc-700">
+                            pró-labore {r.paid_to}
+                        </span>
+                    )}
                     {r.paid_by && (
                         <span className="ml-1.5 rounded-[2px] bg-zinc-200 px-1 text-[10px] font-semibold dark:bg-zinc-700">sócio {r.paid_by}</span>
                     )}

@@ -3,32 +3,81 @@
 namespace App\Http\Controllers;
 
 use App\Models\ServiceOrder;
+use App\Support\Agenda;
 use App\Support\OsIntake;
 use App\Support\Plate;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 /**
  * Entrada do bot de WhatsApp (qualquer plataforma que faça uma "requisição HTTP":
  * Botconversa, Typebot, ManyChat, n8n, Z-API...).
  *
+ * GET  /api/bot/horarios?data=03/12/2026&agendamento=orcamento|servico
+ *      -> horários livres do dia (e os próximos livres, se o dia estiver cheio)
  * POST /api/bot/agendamento
  * Cabeçalho:  Authorization: Bearer <BOT_TOKEN do .env>
- * Corpo JSON: nome, telefone, carro, ano, placa, tipo (defeito|revisao|preventiva|outro), descricao, data_hora
+ * Corpo JSON: nome, telefone, carro, ano, placa, tipo (defeito|revisao|preventiva|outro), descricao, data_hora,
+ *             agendamento (orcamento|servico; sem ele, revisão/preventiva = serviço e o resto = orçamento)
+ * Horário cheio ou fora da agenda: responde 409 com "sugestoes" (próximos horários livres).
  * Só funciona se BOT_TOKEN estiver configurado.
  */
 class BotController extends Controller
 {
-    public function agendamento(Request $request): JsonResponse
+    /** Confere o token do bot. Devolve a resposta de erro, ou null se está tudo certo. */
+    private function denied(Request $request): ?JsonResponse
     {
         $token = (string) config('oficina.bot_token');
         abort_if($token === '', 404);
 
         $sent = (string) ($request->bearerToken() ?? $request->header('X-Bot-Token'));
-        if (! hash_equals($token, $sent)) {
-            return response()->json(['ok' => false, 'erro' => 'Token inválido.'], 401);
+
+        return hash_equals($token, $sent) ? null : response()->json(['ok' => false, 'erro' => 'Token inválido.'], 401);
+    }
+
+    private function kind(?string $agendamento, ?string $tipo): string
+    {
+        // aceita "Serviço", "servico", "orçamento", "Orcamento"...
+        $a = strtolower(Str::ascii(trim((string) $agendamento)));
+
+        return match (true) {
+            str_starts_with($a, 'serv') => 'servico',
+            str_starts_with($a, 'orc') => 'orcamento',
+            default => Agenda::kindFor($tipo),
+        };
+    }
+
+    /** Horários livres de um dia, para o bot oferecer ao cliente. */
+    public function horarios(Request $request): JsonResponse
+    {
+        if ($denied = $this->denied($request)) {
+            return $denied;
+        }
+        $day = $this->parseDate((string) $request->query('data', ''))?->startOfDay();
+        if (! $day) {
+            return response()->json(['ok' => false, 'erro' => 'Informe a data (ex.: 03/12/2026).'], 422);
+        }
+        $kind = $this->kind($request->query('agendamento'), null);
+        $rules = Agenda::rules();
+        $inWindow = $day->gte(today()->addDays((int) $rules['site_min_days'])) && $day->lte(today()->addDays((int) $rules['site_max_days']));
+        $livres = $inWindow ? Agenda::freeTimes(Agenda::day($day), $kind) : [];
+
+        return response()->json([
+            'ok' => true,
+            'data' => $day->format('d/m/Y'),
+            'agendamento' => $kind,
+            'livres' => $livres,
+            'sugestoes' => $livres ? [] : array_map(fn ($d) => $d->format('d/m/Y H:i'), Agenda::suggestions($kind, $day)),
+        ]);
+    }
+
+    public function agendamento(Request $request): JsonResponse
+    {
+        if ($denied = $this->denied($request)) {
+            return $denied;
         }
 
         $tipos = array_keys(ServiceOrder::SERVICE_TYPES);
@@ -41,6 +90,7 @@ class BotController extends Controller
             'tipo' => ['nullable', 'string', 'max:30'],
             'descricao' => ['required', 'string', 'max:3000'],
             'data_hora' => ['nullable', 'string', 'max:40'],
+            'agendamento' => ['nullable', 'string', 'max:20'],
         ]);
         if ($v->fails()) {
             return response()->json(['ok' => false, 'erro' => $v->errors()->first()], 422);
@@ -56,16 +106,34 @@ class BotController extends Controller
         $tipo = Plate::normalize($d['tipo'] ?? '');
         $tipo = collect($tipos)->first(fn ($t) => str_starts_with(strtolower($tipo), substr($t, 0, 5))) ?? (! empty($d['tipo']) ? 'outro' : null);
 
-        $os = OsIntake::create([
-            'name' => $d['nome'],
-            'phone' => $phone,
-            'plate' => $d['placa'] ?? null,
-            'vehicle_model' => $d['carro'] ?? null,
-            'vehicle_year' => $d['ano'] ?? null,
-            'service_type' => $tipo,
-            'complaint' => $d['descricao'],
-            'scheduled_at' => $this->parseDate($d['data_hora'] ?? null),
-        ], 'bot');
+        $kind = $this->kind($d['agendamento'] ?? null, $tipo);
+        $at = $this->parseDate($d['data_hora'] ?? null);
+
+        // horário pedido precisa caber na agenda; senão o bot recebe as próximas opções livres
+        $os = Agenda::reserve(function () use ($d, $phone, $tipo, $kind, $at) {
+            if ($at && ($problem = Agenda::check($at, $kind, null, true))) {
+                return $problem;
+            }
+
+            return OsIntake::create([
+                'name' => $d['nome'],
+                'phone' => $phone,
+                'plate' => $d['placa'] ?? null,
+                'vehicle_model' => $d['carro'] ?? null,
+                'vehicle_year' => $d['ano'] ?? null,
+                'service_type' => $tipo,
+                'booking_kind' => $kind,
+                'complaint' => $d['descricao'],
+                'scheduled_at' => $at,
+            ], 'bot');
+        });
+        if (is_string($os)) {
+            return response()->json([
+                'ok' => false,
+                'erro' => $os,
+                'sugestoes' => array_map(fn ($x) => $x->format('d/m/Y H:i'), Agenda::suggestions($kind, $at)),
+            ], 409);
+        }
 
         return response()->json([
             'ok' => true,

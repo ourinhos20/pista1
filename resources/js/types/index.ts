@@ -115,6 +115,7 @@ export interface OsCard {
     total?: number;
     origin: 'balcao' | 'site' | 'bot';
     service_type: string | null;
+    booking_kind?: 'orcamento' | 'servico';
     status_since: string | null;
     inspected: boolean;
     work_done?: boolean;

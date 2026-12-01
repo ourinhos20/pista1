@@ -189,7 +189,15 @@ export default function AgendaOficina({ fila, andamento, agenda }: { fila: OsCar
                 <Block title={`Em andamento · ${andamento.length}`} bodyClassName="p-0">
                     <Grid cols={workCols} rows={andamento} rowKey={(r) => r.id} onRowClick={open} empty="Nenhum carro em atendimento." />
                 </Block>
-                <Block title={`Agendados · ${agenda.length}`} bodyClassName="p-0">
+                <Block
+                    title={`Agendados · ${agenda.length}`}
+                    bodyClassName="p-0"
+                    actions={
+                        <Link href={route('agenda.index')} className="text-[12px] font-semibold text-zinc-600 underline-offset-2 hover:underline">
+                            Ver agenda de horários
+                        </Link>
+                    }
+                >
                     <Grid cols={agendaCols} rows={agenda} rowKey={(r) => r.id} onRowClick={open} empty="Nenhum agendamento." />
                 </Block>
             </div>

@@ -45,7 +45,10 @@ function fichasFor(role: Role): MenuGroup {
 export function menusFor(role: Role, preNew = 0): MenuGroup[] {
     const oficina: MenuGroup = { label: 'Oficina', items: [item('Agenda da oficina', 'mecanico.index', 'OFI010', 'F9')] };
     const conta: MenuGroup = { label: 'Sistema', items: [item('Minha conta', 'profile.edit', 'SIS020')] };
-    if (role === 'mecanico') return [oficina, fichasFor(role), conta];
+    if (role === 'mecanico') {
+        oficina.items.push(item('Agenda de horários', 'agenda.index', 'OFI020'));
+        return [oficina, fichasFor(role), conta];
+    }
 
     // "Nova OS" não fica no menu: é o botão + na tela de Ordens de serviço (ou a tecla F2)
     const groups: MenuGroup[] = [
@@ -53,6 +56,7 @@ export function menusFor(role: Role, preNew = 0): MenuGroup[] {
             label: 'Atendimento',
             items: [
                 item('Ordens de serviço', 'os.index', 'ATD020', 'F1'),
+                item('Agenda de horários', 'agenda.index', 'ATD030'),
                 { label: 'Agendamentos online', href: path('os.index') + '?origem=online&status=aguardando', code: 'ATD005', badge: preNew },
             ],
         },
@@ -70,7 +74,7 @@ export function menusFor(role: Role, preNew = 0): MenuGroup[] {
             items: [
                 item('Painel financeiro', 'financeiro.index', 'FIN001', 'F7'),
                 item('Lançamentos e contas', 'financeiro.entries', 'FIN010'),
-                item('Sócios: aportes e retiradas', 'financeiro.partners', 'FIN020'),
+                item('Sócios: investimento e pró-labore', 'financeiro.partners', 'FIN020'),
             ],
         });
     }
@@ -263,7 +267,8 @@ function BottomNav({ onSearch, onMore }: { onSearch: () => void; onMore: () => v
               ]
             : [
                   { label: 'Ordens', icon: <ClipboardList />, href: path('os.index'), badge: preNew },
-                  { label: 'Agenda', icon: <CalendarDays />, href: path('mecanico.index') },
+                  // balcão/sócio: a agenda de horários (calendário); o mecânico fica com a fila de trabalho
+                  { label: 'Agenda', icon: <CalendarDays />, href: path('agenda.index') },
                   { label: 'Clientes', icon: <Users />, href: path('clientes.index') },
                   { label: 'Mais', icon: <Menu />, onClick: onMore },
               ];

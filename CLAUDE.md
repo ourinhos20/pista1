@@ -40,7 +40,7 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 - **O mecânico nunca recebe** CPF, telefone, endereço, e-mail nem valores. O cliente aparece só pelo primeiro nome. Essa filtragem acontece **no servidor**, não basta esconder na tela.
 - **Todos os mecânicos veem a agenda inteira** da oficina.
 - **Fluxo da OS (sem gargalos):**
-  1. Agendado: pelo bot, pelo site (`/agendar`) ou pelo balcão. Só dados básicos (nome, telefone, carro/ano, placa opcional, tipo, relato, horário). **O agendamento já cria a OS**; cliente e carro entram no cadastro sozinhos (`app/Support/OsIntake.php`). Na Nova OS dá para achar o cliente que já veio por nome, CPF, telefone ou placa.
+  1. Agendado: pelo bot, pelo site (`/agendar`) ou pelo balcão. Só dados básicos (nome, telefone, carro/ano, placa opcional, tipo, relato, horário). **O horário segue a agenda** (veja "Agenda de horários" abaixo). **O agendamento já cria a OS**; cliente e carro entram no cadastro sozinhos (`app/Support/OsIntake.php`). Na Nova OS dá para achar o cliente que já veio por nome, CPF, telefone ou placa.
   2. Recebido: o balcão clica em "Cliente chegou", confere a **placa (obrigatória aqui)** e completa o cadastro. O cadastro pode ser editado a qualquer momento. Se a placa já existir, a OS passa para o carro já cadastrado.
   3. Em diagnóstico: o mecânico faz **primeiro a vistoria de entrada** (km, combustível, itens, avarias) e só depois consegue "Enviar para o balcão".
   4. Aguardando orçamento: o balcão lança os valores (margem manual, por enquanto) e clica em **Salvar orçamento** (grava valores e desconto e anota no histórico; dá para enviar ou imprimir depois). Depois, **Enviar orçamento ao cliente**: pelo WhatsApp (link para aprovar item por item) ou **Imprimir** a via do cliente (cliente na sala de espera). As duas opções passam a OS para "Aguardando aprovação". **Não existe conferência de preços pelo sócio** (foi tirada a pedido do dono: o sócio confere junto com o balcão na hora).
@@ -52,13 +52,22 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
   - Cada OS guarda desde quando está na etapa (`status_changed_at`); o painel acusa o que está parado há muito tempo.
   - **O tipo de serviço define a ficha do mecânico:** revisão/preventiva → só o checklist; defeito/outro → só relato e diagnóstico (sem tipo, as duas). O Imprimir da OS segue a mesma regra (`workFor` em `resources/js/lib/os.ts`).
   - O master faz e altera tudo.
+- **Agenda de horários** (`app/Support/Agenda.php`, tela `agenda/index`, menu Atendimento › Agenda de horários e "Agenda" no rodapé do celular do balcão):
+  - Cada agendamento é **orçamento** (rápido, horário de 30 min; cabem vários no dia) ou **serviço** (o carro fica; ocupa uma das vagas de serviço do dia). Revisão/preventiva sugerem serviço; o resto, orçamento (`booking_kind` na OS).
+  - Regras decididas pelo dono (padrão, o sócio muda em "Regras da agenda"): **segunda a sexta** (sábado e domingo fechados), almoço 12h–13h, **orçamentos das 8h às 17h** (o último começa 16h30), 1 por vez; **3 serviços por dia**, chegada das 8h às 10h; pelo site, a partir de amanhã e até 30 dias.
+  - Calendário do mês com as vagas usadas de cada dia (S = serviços, O = orçamentos) e a lista de horários do dia. Balcão e sócio **fecham o dia** (todo ou só para serviços) e reabrem; o mecânico só vê (sem dados do cliente).
+  - **Site e bot só aceitam horário livre** (o servidor confere na hora de gravar, com trava contra dois pegarem a mesma vaga). O **balcão pode encaixar** horário cheio ou fora da grade, com confirmação, e fica anotado no histórico. Na OS agendada há **Remarcar**.
 - **Bot do WhatsApp:** `POST /api/bot/agendamento` com `Authorization: Bearer <BOT_TOKEN>`. Com `BOT_TOKEN` vazio, a rota fica desligada. Detalhes em `deploy/PUBLICAR-HOSTGATOR.md`.
 - **Só o balcão ou o master lançam valores.** O mecânico pode pedir peça, mas sem preço.
 - **Revisão:** o checklist é preenchido no celular e grava sozinho a cada toque. Critério (impresso na ficha e na tela): OK = bom; Atenção = funciona mas perto do limite, avisar e trocar na próxima; Trocar = entra no orçamento; em branco = não verificado/não se aplica. Botão "Resto OK" por grupo. Itens em `resources/js/lib/revisao.ts` (não renomear chaves já usadas: perde o que foi marcado nas OS antigas).
 - **Financeiro:**
   - só master;
   - regime de caixa;
-  - o equilíbrio dos sócios compara aportes − retiradas com a parte ideal pela participação (%);
+  - sócios (Financeiro › Sócios: investimento e pró-labore), três tipos de movimento:
+    - **Investimento na oficina** (aporte, no código `aporte`): soma no total investido do sócio;
+    - **Retirada**: abate do total investido (serve para ir devolvendo a quem investiu mais);
+    - **Pró-labore** (`prolabore`): pagamento mensal do sócio. Vira **despesa paga** (categoria "Pró-labore dos sócios") nos lançamentos, sai do caixa e do resultado do mês, e **não mexe no total investido**. Excluir na tela de sócios exclui a despesa junto. Quadro "Pró-labore" mostra o mês e o ano de cada sócio.
+  - a tela mostra **quanto cada um investiu** (investido − retiradas = Total). **Sem "parte ideal" nem "precisa aportar"** (não há valor combinado de entrada; decisão do dono). A participação (%) só divide o resultado do mês;
   - pagamentos da OS e compras de peças viram lançamentos automaticamente.
   - entrada pode ser **vinculada a uma OS** (puxa cliente e o valor que falta); o pagamento aparece na própria OS. Despesa nunca é ligada a OS;
   - **na OS, o pagamento é a etapa depois da aprovação** (aguardando pagamento, peças, execução, pronto ou entregue): sinal ou valor completo, Pix, cartão, transferência, link de pagamento. Antes disso o balcão não lança (o sócio pode). O "+ Lançar pagamento" fica discreto e pede confirmação antes de registrar;

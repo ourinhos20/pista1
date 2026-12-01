@@ -10,7 +10,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import { CircleCheck, ListOrdered, Minus, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 
-type PartnerRow = { id: number; name: string; share: number; net: number; target: number; diff: number };
+type PartnerRow = { id: number; name: string; share: number; net: number };
 interface Props extends EntryOptions {
     month: string;
     summary: {
@@ -126,7 +126,7 @@ export default function PainelFinanceiro(p: Props) {
                             label="Saldo em caixa"
                             value={s.cash}
                             tone={s.cash >= 0 ? undefined : 'neg'}
-                            sub="Entradas − saídas + aportes − retiradas"
+                            sub="Entradas − saídas + investimentos − retiradas dos sócios"
                         />
                         <Indicator label="Recebido no mês" value={s.in} tone="pos" />
                         <Indicator label="Pago no mês" value={s.out} tone="neg" />
@@ -134,7 +134,7 @@ export default function PainelFinanceiro(p: Props) {
                             label="Resultado do mês"
                             value={s.result}
                             tone={s.result >= 0 ? 'pos' : 'neg'}
-                            sub={`Aportes ${money(s.aportes)} · Retiradas ${money(s.retiradas)}`}
+                            sub={`Investimentos ${money(s.aportes)} · Retiradas ${money(s.retiradas)}`}
                         />
                         <Indicator
                             label="A receber"
@@ -256,7 +256,7 @@ export default function PainelFinanceiro(p: Props) {
 
                     <div className="grid content-start gap-2 md:gap-3">
                         <Block
-                            title="Equilíbrio dos sócios"
+                            title="Investido pelos sócios"
                             bodyClassName="p-0"
                             actions={
                                 <Link href={route('financeiro.partners')} className="text-[12px] font-semibold text-[#b51f1f] hover:underline">
@@ -269,15 +269,7 @@ export default function PainelFinanceiro(p: Props) {
                                     {p.partners.partners.map((r) => (
                                         <tr key={r.id} className="border-b border-[#e3e5e8] last:border-b-0">
                                             <td className="px-3 py-2 font-semibold">{r.name}</td>
-                                            <td className="px-3 py-2 text-right tabular-nums">{money(r.net)}</td>
-                                            <td
-                                                className={cn(
-                                                    'w-32 px-3 py-2 text-right text-[12px] font-bold tabular-nums',
-                                                    Math.abs(r.diff) < 1 ? 'text-zinc-500' : r.diff > 0 ? 'text-green-800' : 'text-[#b51f1f]',
-                                                )}
-                                            >
-                                                {Math.abs(r.diff) < 1 ? 'em dia' : r.diff > 0 ? `+${money(r.diff)}` : `deve ${money(-r.diff)}`}
-                                            </td>
+                                            <td className="px-3 py-2 text-right font-bold tabular-nums">{money(r.net)}</td>
                                         </tr>
                                     ))}
                                 </tbody>

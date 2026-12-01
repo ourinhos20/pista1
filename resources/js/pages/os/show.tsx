@@ -1,3 +1,4 @@
+import { AgendaPicker, type AgendaChoice } from '@/components/agenda-picker';
 import { ask, tell } from '@/components/ask-dialog';
 import { CarDiagramEditor, CarDiagramSvg, DamageLegend } from '@/components/car-diagram';
 import { Block, Field, Grid, OriginTag, Placa, ReadOnly, Since, Situacao, Tabs, Tool, selectCls, textareaCls, type Col } from '@/components/erp';
@@ -9,6 +10,7 @@ import { VehiclePicker } from '@/components/vehicle-picker';
 import AppLayout from '@/layouts/app-layout';
 import {
     APPROVED_STATUSES,
+    BOOKING_KIND,
     ENTRY_CHECKLIST,
     FLOW,
     FUEL,
@@ -33,6 +35,7 @@ import type { Damage, OsEvent, OsFull, OsItem, OsStatus, SharedData } from '@/ty
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
+    CalendarClock,
     Check,
     ChevronDown,
     CircleCheck,
@@ -1013,6 +1016,10 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const [cadastro, setCadastro] = useState<'checkin' | 'edit' | null>(null);
     // "Enviar orçamento ao cliente": WhatsApp ou impresso (cliente esperando na sala)
     const [sending, setSending] = useState(false);
+    // remarcar o agendamento (escolhe outro horário livre na agenda)
+    const [rescheduling, setRescheduling] = useState(false);
+    const [newSlot, setNewSlot] = useState<AgendaChoice | null>(null);
+    const [slotError, setSlotError] = useState<string | undefined>();
     const draft = useRef<BudgetDraft>({ items: {}, discount: null });
     // "Lançar pagamento" do aviso de orçamento aprovado abre o formulário na aba Peças e serviços
     const [payOpen, setPayOpen] = useState(0);
@@ -1261,6 +1268,17 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                     {sensitive && os.status === 'execucao' && (
                         <Tool icon={<PackageSearch />} label="Aguardando peças" onClick={() => setStatus('pecas')} disabled={busy} />
                     )}
+                    {sensitive && os.status === 'aguardando' && (
+                        <Tool
+                            icon={<CalendarClock />}
+                            label="Remarcar"
+                            onClick={() => {
+                                setNewSlot(null);
+                                setSlotError(undefined);
+                                setRescheduling(true);
+                            }}
+                        />
+                    )}
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <button className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#dfe2e6] bg-white px-3.5 text-[14px] font-semibold md:h-8 md:rounded-md md:border-[#c9cdd3] md:px-2.5 md:text-[13px] dark:border-zinc-700 dark:bg-zinc-900">
@@ -1452,7 +1470,9 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             </ReadOnly>
                         </Field>
                         <Field label="Agendado para">
-                            <ReadOnly>{os.scheduled_at ? date(os.scheduled_at, true) : '—'}</ReadOnly>
+                            <ReadOnly>
+                                {os.scheduled_at ? `${date(os.scheduled_at, true)} · ${BOOKING_KIND[os.booking_kind ?? 'orcamento']}` : '—'}
+                            </ReadOnly>
                         </Field>
                         <Field label="Chegou em">
                             <ReadOnly>{os.checked_in_at ? date(os.checked_in_at, true) : '—'}</ReadOnly>
@@ -1838,6 +1858,52 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                     </div>
                 </>
             )}
+
+            <Dialog open={rescheduling} onOpenChange={(o) => !busy && setRescheduling(o)}>
+                <DialogContent className="max-h-[90svh] overflow-y-auto rounded-[4px] sm:max-w-xl">
+                    <DialogHeader>
+                        <DialogTitle>Remarcar agendamento</DialogTitle>
+                    </DialogHeader>
+                    {rescheduling && (
+                        <AgendaPicker
+                            initialDate={os.scheduled_at ? os.scheduled_at.slice(0, 10) : ''}
+                            initialKind={os.booking_kind ?? 'orcamento'}
+                            ignoreOs={os.id}
+                            error={slotError}
+                            onChange={(v) => {
+                                setNewSlot(v);
+                                setSlotError(undefined);
+                            }}
+                        />
+                    )}
+                    <div className="flex justify-end gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setRescheduling(false)}
+                            className="h-10 rounded-[3px] border border-[#c9cdd3] px-4 text-[13px] font-semibold md:h-8"
+                        >
+                            Cancelar
+                        </button>
+                        <button
+                            type="button"
+                            disabled={!newSlot || busy}
+                            onClick={() => {
+                                if (!newSlot) return;
+                                setBusy(true);
+                                router.patch(route('os.reschedule', os.id), newSlot, {
+                                    preserveScroll: true,
+                                    onSuccess: () => setRescheduling(false),
+                                    onError: (e) => setSlotError(Object.values(e)[0]),
+                                    onFinish: () => setBusy(false),
+                                });
+                            }}
+                            className="h-10 rounded-[3px] border border-[#c42525] bg-[#d42a2a] px-4 text-[13px] font-semibold text-white disabled:opacity-50 md:h-8"
+                        >
+                            Remarcar
+                        </button>
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={sending} onOpenChange={(o) => !busy && setSending(o)}>
                 <DialogContent className="rounded-[4px] sm:max-w-md">

@@ -4,18 +4,40 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
 import { dateBr, monthLabel, todayIso } from '@/lib/finance';
-import { money } from '@/lib/os';
+import { PAYMENT, money } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import { Head, router, useForm } from '@inertiajs/react';
-import { ArrowDownToLine, ArrowUpFromLine, Save, Trash2, UserCog } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Save, Trash2, UserCog, Wallet } from 'lucide-react';
 import { useState } from 'react';
 
-type Bal = { id: number; name: string; share: number; aportes: number; retiradas: number; net: number; target: number; diff: number };
+type Bal = { id: number; name: string; share: number; aportes: number; retiradas: number; net: number };
+type MovType = 'aporte' | 'retirada' | 'prolabore';
+type Pl = { id: number; name: string; month: number; year: number };
+const MOV: Record<MovType, { label: string; title: string; cls: string; hint: string }> = {
+    aporte: {
+        label: 'Investimento',
+        title: 'Investimento na oficina',
+        cls: 'text-green-700',
+        hint: 'Dinheiro que o sócio colocou na oficina. Soma no total investido dele.',
+    },
+    prolabore: {
+        label: 'Pró-labore',
+        title: 'Pró-labore',
+        cls: 'text-zinc-700 dark:text-zinc-300',
+        hint: 'Pagamento mensal do sócio. Entra como despesa da oficina e não mexe no total investido.',
+    },
+    retirada: {
+        label: 'Retirada',
+        title: 'Retirada',
+        cls: 'text-[#b51f1f]',
+        hint: 'Dinheiro que o sócio tirou da oficina. Abate do total investido dele.',
+    },
+};
 type Mov = {
     id: number;
     partner: string;
     partner_id: number;
-    type: 'aporte' | 'retirada';
+    type: MovType;
     amount: number;
     date: string;
     description: string | null;
@@ -26,6 +48,7 @@ type P = { id: number; name: string; share: number; active: boolean; user_id: nu
 interface Props {
     month: string;
     balance: { partners: Bal[]; total: number };
+    prolabore: Pl[];
     result: { in: number; out: number; total: number; split: { id: number; name: string; share: number; value: number }[] };
     movements: Mov[];
     partners: P[];
@@ -34,7 +57,7 @@ interface Props {
 
 const pct = (v: number) => `${v.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 
-function MovementForm({ type, partners, onDone }: { type: 'aporte' | 'retirada'; partners: P[]; onDone: () => void }) {
+function MovementForm({ type, partners, onDone }: { type: MovType; partners: P[]; onDone: () => void }) {
     const active = partners.filter((p) => p.active);
     const { data, setData, post, processing, errors } = useForm({
         type,
@@ -42,6 +65,7 @@ function MovementForm({ type, partners, onDone }: { type: 'aporte' | 'retirada';
         amount: '',
         date: todayIso(),
         description: '',
+        payment_method: 'pix',
     });
     return (
         <form
@@ -74,15 +98,31 @@ function MovementForm({ type, partners, onDone }: { type: 'aporte' | 'retirada';
                 />
             </Field>
             <Field label="Descrição">
-                <Input value={data.description} onChange={(e) => setData('description', e.target.value)} />
+                <Input
+                    value={data.description}
+                    onChange={(e) => setData('description', e.target.value)}
+                    placeholder={type === 'prolabore' ? 'Pró-labore do mês' : ''}
+                />
             </Field>
+            {type === 'prolabore' && (
+                <Field label="Forma de pagamento">
+                    <select className={selectCls} value={data.payment_method} onChange={(e) => setData('payment_method', e.target.value)}>
+                        {Object.entries(PAYMENT).map(([k, v]) => (
+                            <option key={k} value={k}>
+                                {v}
+                            </option>
+                        ))}
+                    </select>
+                </Field>
+            )}
+            <p className="text-[12px] text-zinc-500 sm:col-span-2">{MOV[type].hint}</p>
             <div className="flex justify-end sm:col-span-2">
                 <button
                     type="submit"
                     disabled={processing}
                     className="inline-flex h-11 items-center gap-1.5 rounded-[3px] border border-[#b51f1f] bg-[#d42a2a] px-4 text-[13px] font-semibold text-white md:h-8"
                 >
-                    <Save className="size-4" /> Gravar {type}
+                    <Save className="size-4" /> Gravar {MOV[type].label.toLowerCase()}
                 </button>
             </div>
         </form>
@@ -149,30 +189,17 @@ function PartnerRowForm({ p, users }: { p?: P; users: Props['users'] }) {
     );
 }
 
-export default function Socios({ month, balance, result, movements, partners, users }: Props) {
-    const [dialog, setDialog] = useState<'aporte' | 'retirada' | 'socios' | null>(null);
+export default function Socios({ month, balance, prolabore = [], result, movements, partners, users }: Props) {
+    const [dialog, setDialog] = useState<MovType | 'socios' | null>(null);
     const shareSum = partners.filter((p) => p.active).reduce((s, p) => s + p.share, 0);
     const n = balance.partners.length;
 
     const balCols: Col<Bal>[] = [
+        // quanto cada um investiu: aportes − retiradas (sem "parte ideal": não há valor combinado de entrada)
         { label: 'Sócio', render: (r) => <b>{r.name}</b> },
-        { label: 'Part.', render: (r) => pct(r.share), align: 'right', className: 'w-20', hide: 'sm' },
-        { label: 'Aportes', render: (r) => money(r.aportes), align: 'right', className: 'w-32', hide: 'md' },
-        { label: 'Retiradas', render: (r) => money(r.retiradas), align: 'right', className: 'w-32', hide: 'md' },
-        { label: 'Investido líquido', render: (r) => <b>{money(r.net)}</b>, align: 'right', className: 'w-36' },
-        { label: 'Parte ideal', render: (r) => money(r.target), align: 'right', className: 'w-32', hide: 'lg' },
-        {
-            label: 'Situação',
-            render: (r) =>
-                Math.abs(r.diff) < 1 ? (
-                    <span className="font-semibold text-zinc-600">Em dia</span>
-                ) : r.diff > 0 ? (
-                    <span className="font-semibold text-green-800">{money(r.diff)} acima da parte</span>
-                ) : (
-                    <span className="font-bold text-[#b51f1f]">Precisa aportar {money(-r.diff)}</span>
-                ),
-            className: 'w-56',
-        },
+        { label: 'Investido', render: (r) => money(r.aportes), align: 'right', className: 'w-36' },
+        { label: 'Retiradas', render: (r) => money(r.retiradas), align: 'right', className: 'w-36', hide: 'sm' },
+        { label: 'Total', render: (r) => <b>{money(r.net)}</b>, align: 'right', className: 'w-40' },
     ];
 
     const movCols: Col<Mov>[] = [
@@ -180,11 +207,7 @@ export default function Socios({ month, balance, result, movements, partners, us
         { label: 'Sócio', render: (r) => r.partner, className: 'w-40' },
         {
             label: 'Tipo',
-            render: (r) => (
-                <span className={cn('text-[11px] font-bold uppercase', r.type === 'aporte' ? 'text-green-700' : 'text-[#b51f1f]')}>
-                    {r.type === 'aporte' ? 'Aporte' : 'Retirada'}
-                </span>
-            ),
+            render: (r) => <span className={cn('text-[11px] font-bold uppercase', MOV[r.type].cls)}>{MOV[r.type].label}</span>,
             className: 'w-24',
         },
         {
@@ -192,23 +215,30 @@ export default function Socios({ month, balance, result, movements, partners, us
             render: (r) => (
                 <span>
                     {r.description ?? '—'}
-                    {r.from_entry && (
+                    {r.from_entry && r.type !== 'prolabore' && (
                         <span className="ml-1.5 rounded-[2px] bg-zinc-200 px-1 text-[10px] font-semibold dark:bg-zinc-700">via lançamento</span>
                     )}
                 </span>
             ),
             hide: 'sm',
         },
-        { label: 'Valor', render: (r) => <b>{(r.type === 'retirada' ? '- ' : '') + money(r.amount)}</b>, align: 'right', className: 'w-32' },
+        { label: 'Valor', render: (r) => <b>{(r.type === 'aporte' ? '' : '- ') + money(r.amount)}</b>, align: 'right', className: 'w-32' },
         {
             label: '',
             render: (r) =>
-                r.from_entry ? null : (
+                r.from_entry && r.type !== 'prolabore' ? null : (
                     <button
                         title="Excluir"
                         onClick={async () =>
-                            (await ask('Excluir esta movimentação?', { danger: true, okLabel: 'Excluir' })) &&
-                            router.delete(route('financeiro.movements.destroy', r.id), { preserveScroll: true })
+                            (await ask(
+                                r.type === 'prolabore'
+                                    ? 'Excluir este pró-labore? A despesa dele sai dos lançamentos.'
+                                    : 'Excluir esta movimentação?',
+                                {
+                                    danger: true,
+                                    okLabel: 'Excluir',
+                                },
+                            )) && router.delete(route('financeiro.movements.destroy', r.id), { preserveScroll: true })
                         }
                         className="grid size-9 place-items-center rounded-[3px] text-zinc-500 hover:bg-red-50 hover:text-red-700 md:size-7"
                     >
@@ -226,23 +256,19 @@ export default function Socios({ month, balance, result, movements, partners, us
             code="FIN020"
             toolbar={
                 <>
-                    <Tool primary icon={<ArrowDownToLine />} label="Novo aporte" onClick={() => setDialog('aporte')} />
-                    <Tool icon={<ArrowUpFromLine />} label="Nova retirada" onClick={() => setDialog('retirada')} />
+                    <Tool primary icon={<ArrowDownToLine />} label="Investimento na oficina" onClick={() => setDialog('aporte')} />
+                    <Tool icon={<Wallet />} label="Pró-labore" onClick={() => setDialog('prolabore')} />
+                    <Tool icon={<ArrowUpFromLine />} label="Retirada" onClick={() => setDialog('retirada')} />
                     <Tool icon={<UserCog />} label="Cadastro de sócios" onClick={() => setDialog('socios')} />
                 </>
             }
         >
             <Head title="Sócios" />
             <div className="grid gap-2 md:gap-3">
-                <Block title="Equilíbrio dos aportes" bodyClassName="p-0">
+                <Block title="Quanto cada sócio investiu" bodyClassName="p-0">
                     <p className="border-b border-[#e3e5e8] bg-[#fafafa] px-3 py-2 text-[13px] dark:bg-zinc-900">
-                        Total investido pelos sócios: <b>{money(balance.total)}</b>.{' '}
-                        {n > 0 && (
-                            <>
-                                Pela participação, a parte de cada um é a coluna <b>Parte ideal</b>. Quem está abaixo precisa aportar a diferença para
-                                todos ficarem iguais.
-                            </>
-                        )}
+                        Total investido na oficina: <b>{money(balance.total)}</b>. O total de cada um é o que investiu menos o que retirou (pró-labore
+                        não entra aqui).
                     </p>
                     <Grid cols={balCols} rows={balance.partners} rowKey={(r) => r.id} empty="Cadastre os sócios para começar." />
                     {Math.abs(shareSum - 100) > 0.05 && n > 0 && (
@@ -253,55 +279,79 @@ export default function Socios({ month, balance, result, movements, partners, us
                 </Block>
 
                 <div className="grid gap-2 md:gap-3 xl:grid-cols-[380px_1fr]">
-                    <Block
-                        title={`Resultado e divisão · ${monthLabel(month)}`}
-                        bodyClassName="p-0"
-                        actions={
-                            <Input
-                                type="month"
-                                value={month}
-                                onChange={(e) => router.get(route('financeiro.partners'), { mes: e.target.value }, { preserveState: true })}
-                                className="h-8 w-36 md:h-7"
-                                aria-label="Mês"
-                            />
-                        }
-                    >
-                        <table className="w-full text-[13px]">
-                            <tbody>
-                                <tr className="border-b border-[#e3e5e8]">
-                                    <td className="px-3 py-1.5">Recebido no mês</td>
-                                    <td className="px-3 py-1.5 text-right text-green-800 tabular-nums">{money(result.in)}</td>
-                                </tr>
-                                <tr className="border-b border-[#e3e5e8]">
-                                    <td className="px-3 py-1.5">Pago no mês</td>
-                                    <td className="px-3 py-1.5 text-right text-[#b51f1f] tabular-nums">- {money(result.out)}</td>
-                                </tr>
-                                <tr className="border-b border-[#c9cdd3] bg-[#f3f4f6] font-bold dark:bg-zinc-800">
-                                    <td className="px-3 py-1.5">Resultado do mês</td>
-                                    <td className={cn('px-3 py-1.5 text-right tabular-nums', result.total < 0 && 'text-[#b51f1f]')}>
-                                        {money(result.total)}
-                                    </td>
-                                </tr>
-                                {result.split.map((s) => (
-                                    <tr key={s.id} className="border-b border-[#e3e5e8] last:border-b-0">
-                                        <td className="px-3 py-1.5">
-                                            {s.name} <span className="text-zinc-500">({pct(s.share)})</span>
-                                        </td>
-                                        <td className={cn('px-3 py-1.5 text-right font-semibold tabular-nums', s.value < 0 && 'text-[#b51f1f]')}>
-                                            {money(s.value)}
+                    <div className="grid content-start gap-2 md:gap-3">
+                        <Block
+                            title={`Resultado e divisão · ${monthLabel(month)}`}
+                            bodyClassName="p-0"
+                            actions={
+                                <Input
+                                    type="month"
+                                    value={month}
+                                    onChange={(e) => router.get(route('financeiro.partners'), { mes: e.target.value }, { preserveState: true })}
+                                    className="h-8 w-36 md:h-7"
+                                    aria-label="Mês"
+                                />
+                            }
+                        >
+                            <table className="w-full text-[13px]">
+                                <tbody>
+                                    <tr className="border-b border-[#e3e5e8]">
+                                        <td className="px-3 py-1.5">Recebido no mês</td>
+                                        <td className="px-3 py-1.5 text-right text-green-800 tabular-nums">{money(result.in)}</td>
+                                    </tr>
+                                    <tr className="border-b border-[#e3e5e8]">
+                                        <td className="px-3 py-1.5">Pago no mês</td>
+                                        <td className="px-3 py-1.5 text-right text-[#b51f1f] tabular-nums">- {money(result.out)}</td>
+                                    </tr>
+                                    <tr className="border-b border-[#c9cdd3] bg-[#f3f4f6] font-bold dark:bg-zinc-800">
+                                        <td className="px-3 py-1.5">Resultado do mês</td>
+                                        <td className={cn('px-3 py-1.5 text-right tabular-nums', result.total < 0 && 'text-[#b51f1f]')}>
+                                            {money(result.total)}
                                         </td>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </Block>
+                                    {result.split.map((s) => (
+                                        <tr key={s.id} className="border-b border-[#e3e5e8] last:border-b-0">
+                                            <td className="px-3 py-1.5">
+                                                {s.name} <span className="text-zinc-500">({pct(s.share)})</span>
+                                            </td>
+                                            <td className={cn('px-3 py-1.5 text-right font-semibold tabular-nums', s.value < 0 && 'text-[#b51f1f]')}>
+                                                {money(s.value)}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </Block>
+
+                        {/* pró-labore: pagamento mensal de cada sócio (despesa da oficina; não mexe no total investido) */}
+                        <Block title={`Pró-labore · ${monthLabel(month)}`} bodyClassName="p-0">
+                            <table className="w-full text-[13px]">
+                                <thead>
+                                    <tr className="border-b border-[#e3e5e8] text-[11px] font-bold text-zinc-500 uppercase">
+                                        <th className="px-3 py-1.5 text-left">Sócio</th>
+                                        <th className="px-3 py-1.5 text-right">No mês</th>
+                                        <th className="px-3 py-1.5 text-right">No ano</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {prolabore.map((r) => (
+                                        <tr key={r.id} className="border-b border-[#e3e5e8] last:border-b-0">
+                                            <td className="px-3 py-1.5">{r.name}</td>
+                                            <td className="px-3 py-1.5 text-right font-semibold tabular-nums">{money(r.month)}</td>
+                                            <td className="px-3 py-1.5 text-right tabular-nums">{money(r.year)}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </Block>
+                    </div>
 
                     <Block title="Movimentações dos sócios" bodyClassName="p-0">
                         <Grid
                             cols={movCols}
                             rows={movements}
                             rowKey={(r) => r.id}
-                            empty="Nenhum aporte ou retirada."
+                            empty="Nenhuma movimentação."
                             footer={<span>{movements.length} movimentação(ões)</span>}
                         />
                     </Block>
@@ -311,13 +361,9 @@ export default function Socios({ month, balance, result, movements, partners, us
             <Dialog open={dialog !== null} onOpenChange={(o) => !o && setDialog(null)}>
                 <DialogContent className={cn('max-h-[92svh] overflow-y-auto rounded-[4px]', dialog === 'socios' ? 'sm:max-w-3xl' : 'sm:max-w-xl')}>
                     <DialogHeader>
-                        <DialogTitle>
-                            {dialog === 'aporte' ? 'Novo aporte' : dialog === 'retirada' ? 'Nova retirada' : 'Cadastro de sócios'}
-                        </DialogTitle>
+                        <DialogTitle>{dialog === 'socios' ? 'Cadastro de sócios' : dialog ? MOV[dialog].title : ''}</DialogTitle>
                     </DialogHeader>
-                    {(dialog === 'aporte' || dialog === 'retirada') && (
-                        <MovementForm key={dialog} type={dialog} partners={partners} onDone={() => setDialog(null)} />
-                    )}
+                    {dialog && dialog !== 'socios' && <MovementForm key={dialog} type={dialog} partners={partners} onDone={() => setDialog(null)} />}
                     {dialog === 'socios' && (
                         <div className="overflow-x-auto">
                             <table className="w-full min-w-[560px] text-[13px]">
@@ -337,9 +383,7 @@ export default function Socios({ month, balance, result, movements, partners, us
                                     <PartnerRowForm key={`novo-${partners.length}`} users={users} />
                                 </tbody>
                             </table>
-                            <p className="text-muted-foreground mt-2 text-[12px]">
-                                A participação (%) define a parte ideal de cada um nos aportes e a divisão do resultado.
-                            </p>
+                            <p className="text-muted-foreground mt-2 text-[12px]">A participação (%) define a divisão do resultado do mês.</p>
                         </div>
                     )}
                 </DialogContent>

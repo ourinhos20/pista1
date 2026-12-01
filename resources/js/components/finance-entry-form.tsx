@@ -219,7 +219,7 @@ export function EntryForm({
                                 <option key={p.id} value={p.id}>
                                     {isIn
                                         ? `Ficou com o sócio ${p.name} (conta como retirada dele)`
-                                        : `Do bolso do sócio ${p.name} (conta como aporte dele)`}
+                                        : `Do bolso do sócio ${p.name} (conta como investimento dele)`}
                                 </option>
                             ))}
                         </select>
@@ -227,7 +227,8 @@ export function EntryForm({
                 )}
                 {entry?.paid_by && (
                     <p className="text-[12px] text-zinc-600 sm:col-span-6">
-                        {isIn ? 'Recebido' : 'Pago'} pelo sócio <b>{entry.paid_by}</b> (lançado como {isIn ? 'retirada' : 'aporte'} dele em Sócios).
+                        {isIn ? 'Recebido' : 'Pago'} pelo sócio <b>{entry.paid_by}</b> (lançado como {isIn ? 'retirada' : 'investimento'} dele em
+                        Sócios).
                     </p>
                 )}
                 <Field label="Observações" className="sm:col-span-6">

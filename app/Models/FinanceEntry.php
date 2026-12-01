@@ -64,7 +64,10 @@ class FinanceEntry extends Model
             'service_order_id' => $this->service_order_id,
             'os_number' => $this->service_order_id ? str_pad((string) $this->service_order_id, 5, '0', STR_PAD_LEFT) : null,
             'purchase_id' => $this->purchase_id,
-            'paid_by' => $this->relationLoaded('partnerMovement') ? $this->partnerMovement?->partner?->name : null,
+            // sócio que pagou/recebeu do próprio bolso (vira investimento/retirada dele)
+            'paid_by' => $this->relationLoaded('partnerMovement') && $this->partnerMovement?->type !== 'prolabore' ? $this->partnerMovement?->partner?->name : null,
+            // pró-labore: o sócio que recebeu
+            'paid_to' => $this->relationLoaded('partnerMovement') && $this->partnerMovement?->type === 'prolabore' ? $this->partnerMovement?->partner?->name : null,
             'notes' => $this->notes,
             'overdue' => $this->isOverdue(),
         ];

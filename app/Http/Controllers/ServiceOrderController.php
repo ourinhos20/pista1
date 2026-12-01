@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\OsStatus;
 use App\Models\ServiceOrder;
 use App\Models\User;
+use App\Support\Agenda;
 use App\Support\OsIntake;
 use App\Support\OsPresenter;
 use App\Support\Plate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -95,7 +97,7 @@ class ServiceOrderController extends Controller
     {
         return Inertia::render('os/create', [
             'mechanics' => User::where('role', 'mecanico')->where('active', true)->orderBy('name')->get(['id', 'name']),
-            'prefill' => $request->only(['placa', 'client_id']),
+            'prefill' => $request->only(['placa', 'client_id', 'data', 'hora', 'tipo']),
             'serviceTypes' => ServiceOrder::SERVICE_TYPES,
         ]);
     }
@@ -118,6 +120,8 @@ class ServiceOrderController extends Controller
             'service_type' => ['nullable', Rule::in(array_keys(ServiceOrder::SERVICE_TYPES))],
             'complaint' => ['required', 'string', 'max:5000'],
             'scheduled_at' => ['nullable', 'date'],
+            'booking_kind' => ['nullable', Rule::in(array_keys(Agenda::KINDS))],
+            'encaixe' => ['boolean'],
             'mechanic_id' => ['nullable', Rule::exists('users', 'id')->where('role', 'mecanico')],
             'arrived' => ['boolean'],
         ], [
@@ -127,9 +131,46 @@ class ServiceOrderController extends Controller
             'complaint.required' => 'Descreva o defeito ou o serviço pedido.',
         ]);
 
-        $os = OsIntake::create($data, 'balcao', $request->user());
+        $data['booking_kind'] ??= Agenda::kindFor($data['service_type'] ?? null);
+        $scheduled = ! $arrived && ! empty($data['scheduled_at']);
+
+        $os = Agenda::reserve(function () use ($data, $request, $scheduled) {
+            $problem = $scheduled ? Agenda::check(Carbon::parse($data['scheduled_at']), $data['booking_kind']) : null;
+            if ($problem && ! ($data['encaixe'] ?? false)) {
+                throw ValidationException::withMessages(['scheduled_at' => $problem]);
+            }
+            $os = OsIntake::create($data, 'balcao', $request->user());
+            if ($problem) {
+                $os->logEvent($request->user(), "Encaixe na agenda ({$problem})");
+            }
+
+            return $os;
+        });
 
         return to_route('os.show', $os)->with('success', "OS {$os->number()} aberta.");
+    }
+
+    /** Remarcar o agendamento (balcão/master). Horário cheio ou fora da agenda só como encaixe. */
+    public function reschedule(Request $request, ServiceOrder $os): RedirectResponse
+    {
+        $data = $request->validate([
+            'scheduled_at' => ['required', 'date'],
+            'booking_kind' => ['required', Rule::in(array_keys(Agenda::KINDS))],
+            'encaixe' => ['boolean'],
+        ], ['scheduled_at.required' => 'Escolha o dia e o horário.']);
+        $at = Carbon::parse($data['scheduled_at']);
+
+        Agenda::reserve(function () use ($os, $data, $at, $request) {
+            $problem = Agenda::check($at, $data['booking_kind'], $os->id);
+            if ($problem && ! ($data['encaixe'] ?? false)) {
+                throw ValidationException::withMessages(['scheduled_at' => $problem]);
+            }
+            $os->update(['scheduled_at' => $at, 'booking_kind' => $data['booking_kind']]);
+            $os->logEvent($request->user(), 'Agendamento remarcado para '.$at->format('d/m/Y \à\s H:i').' ('.Agenda::KINDS[$data['booking_kind']].')'
+                .($problem ? " · encaixe ({$problem})" : ''));
+        });
+
+        return back()->with('success', 'Agendamento remarcado para '.$at->format('d/m \à\s H:i').'.');
     }
 
     public function show(Request $request, ServiceOrder $os): Response

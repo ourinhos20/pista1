@@ -126,6 +126,8 @@ export const WAITING_FOR: Partial<Record<OsStatus, string>> = {
 };
 
 export const ORIGIN: Record<string, string> = { balcao: 'Balcão', site: 'Site', bot: 'Bot WhatsApp' };
+/** Tipo de agendamento: orçamento (rápido) ou serviço (o carro fica na oficina). */
+export const BOOKING_KIND: Record<string, string> = { orcamento: 'Orçamento', servico: 'Serviço' };
 export const SERVICE_TYPE: Record<string, string> = { defeito: 'Defeito / conserto', revisao: 'Revisão', preventiva: 'Preventiva', outro: 'Outro' };
 
 /** Minutos parados na etapa a partir dos quais vira alerta (gargalo). */

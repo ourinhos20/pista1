@@ -1,3 +1,4 @@
+import { AgendaPicker, type BookingKind } from '@/components/agenda-picker';
 import { Block, Field, Placa, Tool, selectCls, textareaCls } from '@/components/erp';
 import { Input } from '@/components/ui/input';
 import { VehiclePicker } from '@/components/vehicle-picker';
@@ -18,7 +19,7 @@ type Found = {
 
 interface Props {
     mechanics: { id: number; name: string }[];
-    prefill: { placa?: string; client_id?: string };
+    prefill: { placa?: string; client_id?: string; data?: string; hora?: string; tipo?: string };
     serviceTypes: Record<string, string>;
 }
 
@@ -125,7 +126,9 @@ export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
         vehicle_chassis: '',
         service_type: 'defeito',
         complaint: '',
-        scheduled_at: '',
+        scheduled_at: prefill.data && prefill.hora ? `${prefill.data}T${prefill.hora}` : '',
+        booking_kind: (prefill.tipo === 'servico' ? 'servico' : 'orcamento') as BookingKind,
+        encaixe: false as boolean,
         mechanic_id: '',
         arrived: false as boolean,
     });
@@ -329,15 +332,26 @@ export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
                                 onChange={(e) => setData('complaint', e.target.value)}
                             />
                         </Field>
-                        <div className="grid items-end gap-3 sm:grid-cols-3">
-                            <Field label="Agendado para">
-                                <Input
-                                    type="datetime-local"
-                                    value={data.scheduled_at}
-                                    onChange={(e) => setData('scheduled_at', e.target.value)}
-                                    disabled={data.arrived}
-                                />
-                            </Field>
+                        {!data.arrived && (
+                            <AgendaPicker
+                                initialDate={prefill.data ?? ''}
+                                initialTime={prefill.hora ?? ''}
+                                initialKind={prefill.tipo === 'servico' ? 'servico' : 'orcamento'}
+                                suggestedKind={
+                                    prefill.tipo ? undefined : ['revisao', 'preventiva'].includes(data.service_type) ? 'servico' : 'orcamento'
+                                }
+                                error={err.scheduled_at}
+                                onChange={(v) =>
+                                    setData((d) => ({
+                                        ...d,
+                                        scheduled_at: v?.scheduled_at ?? '',
+                                        booking_kind: v?.booking_kind ?? d.booking_kind,
+                                        encaixe: v?.encaixe ?? false,
+                                    }))
+                                }
+                            />
+                        )}
+                        <div className="grid items-end gap-3 sm:grid-cols-2">
                             <Field label="Mecânico">
                                 <select className={selectCls} value={data.mechanic_id} onChange={(e) => setData('mechanic_id', e.target.value)}>
                                     <option value="">Quem estiver livre</option>

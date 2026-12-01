@@ -6,13 +6,16 @@
     @if (! empty($done))
         <div class="rounded-lg border border-green-300 bg-white p-8 text-center shadow-sm">
             <p class="mx-auto grid size-14 place-items-center rounded-full bg-green-100 text-3xl text-green-700">✓</p>
-            <h1 class="mt-4 text-2xl font-black tracking-tight">Pedido recebido!</h1>
-            <p class="mt-2 text-zinc-600">Vamos confirmar o horário pelo WhatsApp em breve.</p>
+            <h1 class="mt-4 text-2xl font-black tracking-tight">{{ session('reservado') ? 'Horário reservado!' : 'Pedido recebido!' }}</h1>
+            @if (session('reservado'))
+                <p class="mt-3 inline-block rounded-md bg-zinc-100 px-4 py-2 text-lg font-bold">{{ session('reservado') }}</p>
+            @endif
+            <p class="mt-2 text-zinc-600">Vamos confirmar pelo WhatsApp em breve.</p>
             <a href="{{ route('site') }}" class="mt-6 inline-flex h-12 items-center rounded-md bg-ink px-6 font-semibold text-white">Voltar ao site</a>
         </div>
     @else
         <h1 class="text-3xl font-black tracking-tight">Agendar atendimento</h1>
-        <p class="mt-2 text-zinc-600">Preencha os dados e confirmamos o horário pelo WhatsApp.</p>
+        <p class="mt-2 text-zinc-600">Preencha os dados, escolha um horário livre e confirmamos pelo WhatsApp.</p>
 
         @if ($errors->any())
             <div class="mt-6 rounded-md border border-red-300 bg-red-50 p-4 text-sm text-red-800" role="alert">
@@ -101,10 +104,34 @@
                 <textarea name="complaint" required rows="5" maxlength="3000" class="rounded-md border border-zinc-300 px-3 py-2.5 text-base focus:border-brand-dark focus:ring-2 focus:ring-brand/20 focus:outline-none">{{ old('complaint') }}</textarea>
             </label>
 
-            <label class="grid gap-1.5 sm:w-1/2">
-                <span class="text-sm font-semibold">Dia e horário</span>
-                <input type="datetime-local" name="preferred_at" value="{{ old('preferred_at') }}" class="h-12 rounded-md border border-zinc-300 px-3 text-base focus:border-brand-dark focus:ring-2 focus:ring-brand/20 focus:outline-none">
-            </label>
+            {{-- Agenda: o cliente escolhe o tipo, o dia e um horário livre --}}
+            <fieldset class="grid gap-1.5">
+                <legend class="mb-1.5 text-sm font-semibold">O que você precisa? *</legend>
+                <div class="grid gap-2 sm:grid-cols-2">
+                    <label class="flex cursor-pointer flex-col rounded-md border border-zinc-300 px-4 py-3 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
+                        <input type="radio" name="booking_kind" value="orcamento" class="sr-only" @checked(old('booking_kind', 'orcamento') === 'orcamento')>
+                        <span class="font-bold">Orçamento / avaliação</span>
+                        <span class="text-sm opacity-80">Olhamos o carro e passamos o valor (cerca de 30 min).</span>
+                    </label>
+                    <label class="flex cursor-pointer flex-col rounded-md border border-zinc-300 px-4 py-3 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
+                        <input type="radio" name="booking_kind" value="servico" class="sr-only" @checked(old('booking_kind') === 'servico')>
+                        <span class="font-bold">Serviço</span>
+                        <span class="text-sm opacity-80">Revisão, troca de óleo ou conserto já combinado (o carro fica na oficina).</span>
+                    </label>
+                </div>
+            </fieldset>
+
+            <div class="grid gap-1.5">
+                <span class="text-sm font-semibold">Escolha o dia *</span>
+                <div id="dias" class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="radiogroup" aria-label="Dia"></div>
+            </div>
+            <div class="grid gap-1.5">
+                <span class="text-sm font-semibold">Escolha o horário *</span>
+                <div id="horas" class="grid grid-cols-4 gap-2 sm:grid-cols-6" role="radiogroup" aria-label="Horário"></div>
+                <p id="horas-info" class="text-sm text-zinc-500">Escolha um dia para ver os horários livres.</p>
+                <input type="hidden" name="preferred_at" id="preferred_at" value="{{ old('preferred_at') }}">
+            </div>
+            <script type="application/json" id="agenda-livre" nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">@json($agenda ?? [])</script>
 
             <label class="grid gap-1.5">
                 <span class="text-sm font-semibold">Fotos</span>
@@ -151,7 +178,57 @@
                     } catch (e) { info.textContent = files.length + ' foto(s) selecionada(s).'; }
                     btn.disabled = false;
                 });
-                form.addEventListener('submit', () => { btn.disabled = true; btn.textContent = 'Enviando…'; });
+                // agenda: dias e horários livres vindos do sistema
+                const agenda = JSON.parse(document.getElementById('agenda-livre').textContent || '{}');
+                const dias = document.getElementById('dias');
+                const horas = document.getElementById('horas');
+                const horasInfo = document.getElementById('horas-info');
+                const escolhido = document.getElementById('preferred_at');
+                const semana = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+                const tipo = () => (form.querySelector('input[name=booking_kind]:checked') || {}).value || 'orcamento';
+                let dia = (escolhido.value || '').slice(0, 10);
+                const botao = (cls, html) => Object.assign(document.createElement('button'), { type: 'button', className: cls, innerHTML: html });
+                const base = 'rounded-md border text-center font-semibold ';
+                const desenharHoras = () => {
+                    horas.innerHTML = '';
+                    const d = (agenda[tipo()] || []).find((x) => x.date === dia);
+                    if (!d) { horasInfo.textContent = 'Escolha um dia para ver os horários livres.'; return; }
+                    if (!d.times.length) { horasInfo.textContent = d.status === 'fechado' ? 'Não atendemos neste dia. Escolha outro.' : 'Este dia já está lotado. Escolha outro.'; return; }
+                    horasInfo.textContent = '';
+                    d.times.forEach((t) => {
+                        const v = d.date + ' ' + t;
+                        const b = botao(base + 'h-11 ' + (escolhido.value === v ? 'border-zinc-900 bg-zinc-900 text-white' : 'border-zinc-300 bg-white'), t);
+                        b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', escolhido.value === v ? 'true' : 'false');
+                        b.addEventListener('click', () => { escolhido.value = v; desenharHoras(); });
+                        horas.append(b);
+                    });
+                };
+                const desenharDias = () => {
+                    dias.innerHTML = '';
+                    (agenda[tipo()] || []).forEach((d) => {
+                        const dt = new Date(d.date + 'T12:00:00');
+                        const livre = d.times.length > 0;
+                        const sel = d.date === dia;
+                        const b = botao(base + 'flex h-16 w-16 shrink-0 flex-col items-center justify-center text-sm ' + (sel ? 'border-zinc-900 bg-zinc-900 text-white' : livre ? 'border-zinc-300 bg-white' : 'border-zinc-200 bg-zinc-100 text-zinc-400'),
+                            '<span class="text-xs font-normal">' + semana[dt.getDay()] + '</span><span>' + String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0') + '</span>' + (livre ? '' : '<span class="text-[10px] font-normal">' + (d.status === 'fechado' ? 'fechado' : 'lotado') + '</span>'));
+                        b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', sel ? 'true' : 'false');
+                        b.addEventListener('click', () => { dia = d.date; if (!escolhido.value.startsWith(dia)) escolhido.value = ''; desenharDias(); desenharHoras(); });
+                        dias.append(b);
+                    });
+                    if (!(agenda[tipo()] || []).length) horasInfo.textContent = 'Agenda sem horários no momento. Chame a gente no WhatsApp.';
+                };
+                form.querySelectorAll('input[name=booking_kind]').forEach((r) => r.addEventListener('change', () => { escolhido.value = ''; desenharDias(); desenharHoras(); }));
+                // revisão/preventiva costumam ser serviço; o cliente pode trocar
+                form.querySelectorAll('input[name=service_type]').forEach((r) => r.addEventListener('change', () => {
+                    const k = ['revisao', 'preventiva'].includes(r.value) ? 'servico' : 'orcamento';
+                    const alvo = form.querySelector('input[name=booking_kind][value=' + k + ']');
+                    if (alvo && !alvo.checked) { alvo.checked = true; alvo.dispatchEvent(new Event('change')); }
+                }));
+                desenharDias(); desenharHoras();
+                form.addEventListener('submit', (e) => {
+                    if (!escolhido.value) { e.preventDefault(); horasInfo.textContent = 'Escolha o dia e o horário.'; horasInfo.className = 'text-sm font-semibold text-red-700'; dias.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+                    btn.disabled = true; btn.textContent = 'Enviando…';
+                });
                 // modelos da marca escolhida (catálogo FIPE)
                 const marca = document.getElementById('marca');
                 const lista = document.getElementById('modelos');

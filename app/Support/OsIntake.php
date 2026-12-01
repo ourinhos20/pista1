@@ -72,6 +72,7 @@ class OsIntake
                 'status' => $arrived ? OsStatus::Recebido : OsStatus::Aguardando,
                 'origin' => $origin,
                 'service_type' => $d['service_type'] ?? null,
+                'booking_kind' => $d['booking_kind'] ?? null,
                 'scheduled_at' => $d['scheduled_at'] ?? null,
                 'complaint' => $d['complaint'] ?? null,
                 'checked_in_at' => $arrived ? now() : null,

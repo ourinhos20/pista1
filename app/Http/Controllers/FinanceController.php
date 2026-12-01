@@ -162,7 +162,7 @@ class FinanceController extends Controller
             'service_order_id' => ['nullable', 'integer', Rule::exists('service_orders', 'id'), Rule::prohibitedIf($type !== 'entrada')],
             ...($creating ? [
                 'installments' => ['nullable', 'integer', 'between:1,48'],
-                // sócio que pagou/recebeu do próprio bolso (vira aporte/retirada dele)
+                // sócio que pagou/recebeu do próprio bolso (vira investimento/retirada dele)
                 'partner_id' => ['nullable', Rule::exists('partners', 'id')->where('active', true)],
             ] : []),
         ], [

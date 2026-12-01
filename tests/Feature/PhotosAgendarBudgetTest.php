@@ -84,10 +84,13 @@ class PhotosAgendarBudgetTest extends TestCase
     {
         $this->get(route('agendar'))->assertOk()->assertSee('Agendar atendimento')->assertSee('Revisão');
 
+        // primeiro horário livre de orçamento que o site oferece
+        $dia = collect(\App\Support\Agenda::siteDays('orcamento'))->first(fn ($d) => $d['times']);
         $this->post(route('agendar.submit'), [
             '_t' => $this->stamp(),
             'name' => 'Cliente do Site', 'phone' => '(11) 95555-1234', 'plate' => 'abc-9z99', 'vehicle' => 'VW Gol', 'year' => '2015',
             'service_type' => 'defeito', 'complaint' => 'Barulho na suspensão', 'consent' => '1',
+            'booking_kind' => 'orcamento', 'preferred_at' => $dia['date'].' '.$dia['times'][0],
             'photos' => [UploadedFile::fake()->image('roda.jpg', 2000, 1500)],
         ])->assertRedirect(route('agendar.ok'));
 
