@@ -1,11 +1,12 @@
 import { AgendaPicker, type BookingKind } from '@/components/agenda-picker';
+import { ask } from '@/components/ask-dialog';
 import { Block, Field, Placa, Tool, selectCls, textareaCls } from '@/components/erp';
 import { Input } from '@/components/ui/input';
 import { VehiclePicker } from '@/components/vehicle-picker';
 import AppLayout from '@/layouts/app-layout';
 import { documentFmt, phone } from '@/lib/os';
 import { cn } from '@/lib/utils';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { Save, Search, UserCheck, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -113,7 +114,7 @@ function ClientSearch({ onPick }: { onPick: (c: Found) => void }) {
 export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
     const form = useRef<HTMLFormElement>(null);
     const [client, setClient] = useState<Found | null>(null);
-    const { data, setData, post, processing, errors, transform } = useForm({
+    const { data, setData, post, processing, errors, transform, isDirty } = useForm({
         client_id: null as number | null,
         vehicle_id: null as number | null,
         name: '',
@@ -134,6 +135,32 @@ export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
     });
     const err = errors as Record<string, string>;
     const newVehicle = !data.vehicle_id;
+
+    // sair da Nova OS com dados digitados (toque na barra de baixo, menu, tecla F...) pede confirmação:
+    // antes, um toque por engano perdia a OS inteira
+    const dirty = useRef(false);
+    const submitting = useRef(false);
+    dirty.current = isDirty;
+    useEffect(() => {
+        const off = router.on('before', (event) => {
+            const visit = event.detail.visit;
+            if (submitting.current || visit.method !== 'get' || !dirty.current) return;
+            event.preventDefault();
+            ask('Sair sem gravar a OS? O que foi digitado será perdido.', { okLabel: 'Sair sem gravar', danger: true }).then((ok) => {
+                if (!ok) return;
+                dirty.current = false;
+                router.visit(visit.url);
+            });
+        });
+        const onUnload = (e: BeforeUnloadEvent) => {
+            if (dirty.current && !submitting.current) e.preventDefault();
+        };
+        window.addEventListener('beforeunload', onUnload);
+        return () => {
+            off();
+            window.removeEventListener('beforeunload', onUnload);
+        };
+    }, []);
 
     const pick = (c: Found) => {
         setClient(c);
@@ -169,7 +196,8 @@ export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
             scheduled_at: d.scheduled_at || null,
             plate: d.vehicle_id ? null : d.plate || null,
         }));
-        post(route('os.store'));
+        submitting.current = true;
+        post(route('os.store'), { onFinish: () => (submitting.current = false) });
     };
 
     useEffect(() => {
@@ -307,7 +335,7 @@ export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
 
                 <Block title="3 · Serviço">
                     <div className="grid gap-3">
-                        <Field label="Tipo de serviço">
+                        <Field label="Tipo de serviço" group>
                             <div className="grid grid-cols-2 overflow-hidden rounded-[3px] border border-[#b9bec6] sm:grid-cols-4">
                                 {Object.entries(serviceTypes).map(([k, v]) => (
                                     <button

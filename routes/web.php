@@ -67,6 +67,7 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
         Route::patch('os/{os}/concluir', [ServiceOrderController::class, 'workDone'])->name('os.work_done');
         Route::post('os/{os}/assumir', [ServiceOrderController::class, 'assume'])->name('os.assume');
         Route::post('os/{os}/itens', [ServiceOrderItemController::class, 'store'])->name('os.items.store');
+        Route::delete('os/{os}/itens/{item}', [ServiceOrderItemController::class, 'destroy'])->name('os.items.destroy');
         Route::get('os/{os}/imprimir/{tipo}', [ServiceOrderController::class, 'print'])->name('os.print');
         Route::get('fichas/{tipo}', [ServiceOrderController::class, 'blankForm'])->name('fichas.branco');
         Route::post('os/{os}/fotos', [AttachmentController::class, 'store'])->middleware('throttle:30,1')->name('os.photos.store');
@@ -90,7 +91,6 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::patch('os/{os}/itens/{item}/aprovacao', [ServiceOrderItemController::class, 'approval'])->name('os.items.approval');
             Route::get('clientes/buscar', [ClientController::class, 'lookup'])->name('clientes.lookup');
             Route::put('os/{os}/itens/{item}', [ServiceOrderItemController::class, 'update'])->name('os.items.update');
-            Route::delete('os/{os}/itens/{item}', [ServiceOrderItemController::class, 'destroy'])->name('os.items.destroy');
             Route::post('os/{os}/pagamentos', [OsPaymentController::class, 'store'])->name('os.payments.store');
             Route::post('os/{os}/link-pagamento', [OsPaymentController::class, 'link'])->name('os.payment_link');
             Route::delete('os/{os}/pagamentos/{entry}', [OsPaymentController::class, 'destroy'])->name('os.payments.destroy');

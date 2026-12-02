@@ -151,6 +151,75 @@ class PenteFinoTest extends TestCase
         $this->assertSame(OsStatus::Execucao, $this->os->fresh()->status);
     }
 
+    public function test_balcao_nao_pula_aprovacao_nem_pagamento_pelo_alterar_etapa(): void
+    {
+        $this->os->items()->update(['unit_price' => 100, 'approval' => null]);
+        foreach ([OsStatus::Orcamento, OsStatus::Diagnostico] as $de) {
+            foreach (['pagamento', 'execucao', 'pecas', 'pronto'] as $para) {
+                $this->os->forceFill(['status' => $de])->save();
+                $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}/status"), ['status' => $para])->assertSessionHasErrors('status');
+                $this->assertSame($de, $this->os->fresh()->status, "{$de->value} → {$para}");
+            }
+        }
+        // o caminho certo continua funcionando: enviar ao cliente e registrar a aprovação
+        $this->os->forceFill(['status' => OsStatus::Orcamento])->save();
+        $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'aprovacao'])->assertSessionHasNoErrors();
+        $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'pagamento'])->assertSessionHasNoErrors();
+        // o sócio pode corrigir a etapa à mão
+        $this->os->forceFill(['status' => OsStatus::Orcamento])->save();
+        $this->actingAs($this->socio)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'execucao'])->assertSessionHasNoErrors();
+    }
+
+    public function test_entregar_com_valor_em_aberto_fica_no_historico(): void
+    {
+        $this->os->items()->update(['unit_price' => 100, 'approval' => 'aprovado']);
+        $this->os->forceFill(['status' => OsStatus::Pronto, 'discount' => 0])->save();
+        $falta = $this->os->fresh(['items'])->total() - (float) $this->os->payments()->sum('amount');
+        $this->assertGreaterThan(0, $falta);
+
+        $this->actingAs($this->balcao)->patch($this->p("/os/{$this->os->id}/status"), ['status' => 'entregue'])->assertSessionHasNoErrors();
+        $this->assertTrue($this->os->events()->where('note', 'like', '%Entregue com R$ % a receber%')->exists());
+    }
+
+    public function test_mecanico_tira_peca_pedida_por_engano_so_no_diagnostico(): void
+    {
+        $this->os->forceFill(['status' => OsStatus::Diagnostico])->save();
+        $this->actingAs($this->mecanico)->post($this->p("/os/{$this->os->id}/itens"), ['type' => 'peca', 'description' => 'Peça errada', 'quantity' => 1])->assertSessionHasNoErrors();
+        $errada = $this->os->items()->where('description', 'Peça errada')->firstOrFail();
+        $this->actingAs($this->mecanico)->delete($this->p("/os/{$this->os->id}/itens/{$errada->id}"))->assertSessionHasNoErrors();
+        $this->assertNull($errada->fresh());
+        $this->assertTrue($this->os->events()->where('note', 'Tirou o pedido: Peça errada')->exists());
+
+        // peça já orçada ou fora do diagnóstico: só o balcão tira
+        $orcada = $this->os->items()->firstOrFail();
+        $orcada->update(['unit_price' => 50]);
+        $this->actingAs($this->mecanico)->delete($this->p("/os/{$this->os->id}/itens/{$orcada->id}"))->assertSessionHas('error');
+        $this->assertNotNull($orcada->fresh());
+        $this->os->forceFill(['status' => OsStatus::Orcamento])->save();
+        $semValor = $this->os->items()->create(['type' => 'peca', 'description' => 'Outra', 'quantity' => 1, 'unit_price' => 0]);
+        $this->actingAs($this->mecanico)->delete($this->p("/os/{$this->os->id}/itens/{$semValor->id}"))->assertSessionHas('error');
+        $this->assertNotNull($semValor->fresh());
+    }
+
+    public function test_link_do_cliente_nao_remarca_o_que_ele_desmarcou_depois_de_um_aviso(): void
+    {
+        $this->os->items()->update(['unit_price' => 100, 'approval' => null]);
+        $this->os->forceFill(['status' => OsStatus::Aprovacao])->save();
+        $itens = $this->os->items()->pluck('id')->all();
+        $this->assertGreaterThan(1, count($itens));
+        $link = route('orcamento.show', $this->os->public_token);
+
+        // desmarcou o primeiro item e esqueceu de marcar "Li e autorizo"
+        $escolhidos = array_slice($itens, 1);
+        $this->from($link)->post(route('orcamento.decide', $this->os->public_token), ['decision' => 'aprovar', 'items' => $escolhidos, 'name' => 'Cliente'])
+            ->assertRedirect($link)->assertSessionHasErrors('agree');
+
+        $html = $this->get($link)->assertOk()->getContent();
+        $marcado = fn (int $id) => (bool) preg_match('/value="'.$id.'"[^>]*\bchecked\b/', $html);
+        $this->assertFalse($marcado($itens[0]), 'o item desmarcado continua desmarcado');
+        $this->assertTrue($marcado($itens[1]), 'os escolhidos continuam marcados');
+    }
+
     public function test_pagamento_no_ultimo_dia_do_mes_entra_no_mes(): void
     {
         FinanceEntry::create(['type' => 'entrada', 'category' => 'outras_receitas', 'description' => 'Último dia', 'amount' => 777, 'due_date' => '2026-11-30', 'paid_at' => '2026-11-30']);

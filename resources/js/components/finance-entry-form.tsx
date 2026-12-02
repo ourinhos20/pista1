@@ -1,21 +1,13 @@
 import { ask } from '@/components/ask-dialog';
 import { Field, selectCls, textareaCls } from '@/components/erp';
 import { Input } from '@/components/ui/input';
-import { type EntryOptions, type EntryType, type FinanceRow, moneyInput, todayIso } from '@/lib/finance';
+import { addMonths, dateBr as br, type EntryOptions, type EntryType, type FinanceRow, moneyInput, todayIso } from '@/lib/finance';
 import { money } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import { Link, router, useForm } from '@inertiajs/react';
 import { CircleCheck, Save, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 
-/** Soma meses a uma data AAAA-MM-DD sem pular mês (31/01 + 1 mês = 28/02). */
-function addMonths(iso: string, n: number) {
-    const [y, m, d] = iso.split('-').map(Number);
-    const last = new Date(y, m - 1 + n + 1, 0).getDate();
-    const dt = new Date(y, m - 1 + n, Math.min(d, last));
-    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-}
-const br = (iso: string) => iso.split('-').reverse().join('/');
 
 /**
  * Inclusão / alteração de entrada ou despesa (com parcelas na inclusão).

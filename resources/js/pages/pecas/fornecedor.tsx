@@ -4,7 +4,7 @@ import { SupplierForm } from '@/components/supplier-form';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { dateBr, monthLabel } from '@/lib/finance';
+import { dateBr, monthLabel, todayIso } from '@/lib/finance';
 import { documentFmt, money, phone, whatsapp } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import { Head, router } from '@inertiajs/react';
@@ -40,7 +40,7 @@ export default function FornecedorShow({ supplier, purchases, filters, months, s
     const [view, setView] = useState<PurchaseRow | null>(null);
     const [editing, setEditing] = useState(false);
     const all = filters.mes === 'todos';
-    const current = all ? new Date().toISOString().slice(0, 7) : filters.mes;
+    const current = all ? todayIso().slice(0, 7) : filters.mes;
     const go = (mes: string) =>
         router.get(route('fornecedores.show', supplier.id), { mes }, { preserveState: true, preserveScroll: true, replace: true });
     const wa = whatsapp(supplier.phone, 'Olá! Aqui é da Pista 1 Mecânica Automotiva.');

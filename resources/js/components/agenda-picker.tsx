@@ -120,7 +120,7 @@ export function AgendaPicker({
     return (
         <div className="grid gap-2.5">
             <div className="grid gap-2.5 sm:grid-cols-[auto_minmax(0,12rem)]">
-                <Field label="Tipo de agendamento">
+                <Field label="Tipo de agendamento" group>
                     <div className="grid grid-cols-2 overflow-hidden rounded-[3px] border border-[#b9bec6]">
                         {KINDS.map((k) => (
                             <button

@@ -81,7 +81,7 @@ function MovementForm({ type, partners, movement, onDone }: { type: MovType; par
             }}
         >
             {movement && movement.type !== 'prolabore' && (
-                <Field label="Tipo" className="sm:col-span-2">
+                <Field label="Tipo" className="sm:col-span-2" group>
                     <div className="grid grid-cols-2 overflow-hidden rounded-[3px] border border-[#b9bec6]">
                         {(['aporte', 'retirada'] as MovType[]).map((k) => (
                             <button

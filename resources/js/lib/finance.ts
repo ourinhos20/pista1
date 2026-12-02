@@ -69,6 +69,14 @@ export function todayIso() {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+/** Soma meses a uma data AAAA-MM-DD sem pular mês (31/01 + 1 mês = 28/02). */
+export function addMonths(iso: string, n: number) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const last = new Date(y, m - 1 + n + 1, 0).getDate();
+    const dt = new Date(y, m - 1 + n, Math.min(d, last));
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
 /** 1234.5 -> "1234,50" para o campo de valor. */
 export const moneyInput = (v: number) => v.toFixed(2).replace('.', ',');
 

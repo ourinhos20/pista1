@@ -97,9 +97,10 @@ export const OPEN_STATUSES: OsStatus[] = [
 export const APPROVED_STATUSES: OsStatus[] = ['pagamento', 'pecas', 'execucao', 'pronto', 'entregue'];
 
 /** Quem faz cada etapa (botão principal da OS). */
-const STEPS: Partial<Record<OsStatus, { to: OsStatus; label: string; who: 'todos' | 'balcao' }>> = {
+const STEPS: Partial<Record<OsStatus, { to: OsStatus; label: string; who: 'todos' | 'balcao' | 'oficina' }>> = {
     aguardando: { to: 'recebido', label: 'Cliente chegou', who: 'balcao' },
-    recebido: { to: 'diagnostico', label: 'Iniciar atendimento', who: 'todos' },
+    // "oficina" = mecânico (e sócio): o balcão não inicia o atendimento por engano
+    recebido: { to: 'diagnostico', label: 'Iniciar atendimento', who: 'oficina' },
     diagnostico: { to: 'orcamento', label: 'Enviar para o balcão', who: 'todos' },
     orcamento: { to: 'aprovacao', label: 'Orçamento enviado ao cliente', who: 'balcao' },
     aprovacao: { to: 'pagamento', label: 'Cliente aprovou tudo', who: 'balcao' },
@@ -112,6 +113,7 @@ export function nextStep(status: OsStatus, role: string) {
     const s = STEPS[status];
     if (!s) return null;
     if (s.who === 'balcao' && role === 'mecanico') return null;
+    if (s.who === 'oficina' && role === 'balcao') return null;
     return s;
 }
 

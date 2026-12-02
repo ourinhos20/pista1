@@ -77,7 +77,7 @@
                         @if (! $can && $item->approval === null && $item->unit_price <= 0) @continue @endif
                         <li class="flex items-start gap-3 px-5 py-3 {{ $item->approval === 'recusado' ? 'opacity-60' : '' }}">
                             @if ($can)
-                                <input type="checkbox" name="items[]" value="{{ $item->id }}" data-valor="{{ $item->total() }}" checked class="item mt-1 size-6 shrink-0 accent-[#15803d]" aria-label="Aprovar {{ $item->description }}">
+                                <input type="checkbox" name="items[]" value="{{ $item->id }}" data-valor="{{ $item->total() }}" @checked(session()->hasOldInput() ? in_array((string) $item->id, array_map('strval', (array) old('items', [])), true) : true) class="item mt-1 size-6 shrink-0 accent-[#15803d]" aria-label="Aprovar {{ $item->description }}">
                             @endif
                             <div class="min-w-0 flex-1">
                                 <p class="font-semibold {{ $item->approval === 'recusado' ? 'line-through' : '' }}">{{ $item->description }}</p>

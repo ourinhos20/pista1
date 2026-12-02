@@ -551,13 +551,37 @@ export function Block({
     );
 }
 
-export function Field({ label, children, className, error }: { label: string; children: ReactNode; className?: string; error?: string }) {
-    return (
-        <label className={cn('grid min-w-0 grid-cols-1 content-start gap-1 [&_input]:min-w-0 [&_select]:min-w-0', className)}>
+/**
+ * Rótulo + campo. Para um GRUPO de botões, caixinhas ou desenho, use `group`: dentro de um <label>, o navegador
+ * repassa qualquer toque para o primeiro botão do grupo (ex.: tocar no carro da vistoria voltava para "Risco").
+ */
+export function Field({
+    label,
+    children,
+    className,
+    error,
+    group = false,
+}: {
+    label: string;
+    children: ReactNode;
+    className?: string;
+    error?: string;
+    group?: boolean;
+}) {
+    const cls = cn('grid min-w-0 grid-cols-1 content-start gap-1 [&_input]:min-w-0 [&_select]:min-w-0', className);
+    const body = (
+        <>
             <span className="text-[11px] font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400">{label}</span>
             {children}
             {error && <span className="text-[12px] font-medium text-red-600">{error}</span>}
-        </label>
+        </>
+    );
+    return group ? (
+        <div role="group" aria-label={label} className={cls}>
+            {body}
+        </div>
+    ) : (
+        <label className={cls}>{body}</label>
     );
 }
 

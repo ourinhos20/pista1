@@ -66,7 +66,7 @@ function MobileCard({ os, info = false }: { os: OsCard; info?: boolean }) {
                     </span>
                     <span className="font-medium">
                         {os.status === 'aguardando' ? '' : `OS ${os.number}`}
-                        {os.mechanic ? ` · ${os.mechanic.name}` : os.status === 'recebido' ? 'qualquer mecânico' : ''}
+                        {os.mechanic ? ` · ${os.mechanic.name}` : os.status === 'recebido' ? ' · qualquer mecânico' : ''}
                     </span>
                 </div>
                 {!next && !info && WAITING_FOR[os.status] && <p className="text-[13px] font-medium text-amber-800">{WAITING_FOR[os.status]}</p>}

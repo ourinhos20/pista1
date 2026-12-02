@@ -4,7 +4,7 @@ import { SupplierForm } from '@/components/supplier-form';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { dateBr, todayIso } from '@/lib/finance';
+import { addMonths, dateBr, todayIso } from '@/lib/finance';
 import { money } from '@/lib/os';
 import { Head, router, useForm } from '@inertiajs/react';
 import { Plus, Save, Search, ShoppingCart, Trash2, X } from 'lucide-react';
@@ -67,6 +67,15 @@ function PurchaseForm({
     });
     const err = errors as Record<string, string>;
     const total = data.items.reduce((s, i) => s + num(i.quantity) * num(i.unit_cost), 0);
+    // parcelado: a 1ª parcela vence no mês seguinte (enquanto o vencimento não for mudado à mão)
+    const dueTouched = useRef(false);
+    const parts = Number(data.installments) || 1;
+    const setInstallments = (v: string) =>
+        setData((d) => ({
+            ...d,
+            installments: v,
+            ...(dueTouched.current ? {} : { first_due: (Number(v) || 1) > 1 ? addMonths(d.date || todayIso(), 1) : d.date || todayIso() }),
+        }));
     const setItem = (idx: number, patch: Partial<Item>) =>
         setData(
             'items',
@@ -258,7 +267,7 @@ function PurchaseForm({
                         </select>
                     </Field>
                     <Field label="Parcelas">
-                        <select className={selectCls} value={data.installments} onChange={(e) => setData('installments', e.target.value)}>
+                        <select className={selectCls} value={data.installments} onChange={(e) => setInstallments(e.target.value)}>
                             {Array.from({ length: 12 }, (_, i) => i + 1).map((i) => (
                                 <option key={i} value={i}>
                                     {i === 1 ? 'À vista' : `${i}x de ${money(total / i)}`}
@@ -267,7 +276,14 @@ function PurchaseForm({
                         </select>
                     </Field>
                     <Field label={Number(data.installments) > 1 ? '1º vencimento' : 'Vencimento'} error={err.first_due}>
-                        <Input type="date" value={data.first_due} onChange={(e) => setData('first_due', e.target.value)} />
+                        <Input
+                            type="date"
+                            value={data.first_due}
+                            onChange={(e) => {
+                                dueTouched.current = true;
+                                setData('first_due', e.target.value);
+                            }}
+                        />
                     </Field>
                     <label className="flex items-end gap-2 pb-2 text-[13px] font-medium">
                         <input
@@ -278,6 +294,12 @@ function PurchaseForm({
                         />
                         {Number(data.installments) > 1 ? '1ª já paga' : 'Já paga'}
                     </label>
+                    {parts > 1 && data.first_due && (
+                        <p className="rounded-[3px] bg-zinc-100 px-3 py-1.5 text-[12px] sm:col-span-4 dark:bg-zinc-800">
+                            {parts} parcelas{total > 0 && ` de ${money(total / parts)}`}: a <b>1ª vence em {dateBr(data.first_due)}</b> e a {parts}ª em{' '}
+                            {dateBr(addMonths(data.first_due, parts - 1))}.
+                        </p>
+                    )}
                 </div>
 
                 <Field label="Observações">

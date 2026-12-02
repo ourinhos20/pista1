@@ -53,7 +53,14 @@ import {
     Unlock,
     X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type RefObject } from 'react';
+
+/** Ao tocar num campo de valor, seleciona tudo: digitar substitui o valor em vez de emendar ("45,90" + "50" virava "45,9050").
+ * O pequeno atraso evita o iPhone desfazer a seleção logo depois do toque. */
+const selectOnFocus = (ev: FocusEvent<HTMLInputElement>) => {
+    const el = ev.currentTarget;
+    setTimeout(() => el.select(), 0);
+};
 
 type Hist = { id: number; number: string; status: OsStatus; date: string; km_in: number | null; summary: string | null };
 interface Props {
@@ -141,6 +148,7 @@ function Vistoria({ os, canEdit, onDone }: { os: OsFull; canEdit: boolean; onDon
 
     return (
         <form
+            id="form-vistoria"
             className="grid gap-4"
             onSubmit={(e) => {
                 e.preventDefault();
@@ -165,7 +173,7 @@ function Vistoria({ os, canEdit, onDone }: { os: OsFull; canEdit: boolean; onDon
                         className="text-lg font-bold tabular-nums"
                     />
                 </Field>
-                <Field label="Combustível *" error={err.fuel_level}>
+                <Field label="Combustível *" error={err.fuel_level} group>
                     <div className="grid grid-cols-5 overflow-hidden rounded-[3px] border border-[#b9bec6]">
                         {FUEL.map((f, i) => (
                             <button
@@ -191,7 +199,7 @@ function Vistoria({ os, canEdit, onDone }: { os: OsFull; canEdit: boolean; onDon
                     />
                 </Field>
             </div>
-            <Field label="Itens no veículo">
+            <Field label="Itens no veículo" group>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-5">
                     {ENTRY_CHECKLIST.map((c) => (
                         <label key={c.key} className="flex h-10 items-center gap-2 text-[14px] md:h-7 md:text-[13px]">
@@ -206,7 +214,7 @@ function Vistoria({ os, canEdit, onDone }: { os: OsFull; canEdit: boolean; onDon
                     ))}
                 </div>
             </Field>
-            <Field label="Avarias na lataria">
+            <Field label="Avarias na lataria" group>
                 <div className="max-w-3xl">
                     <CarDiagramEditor value={data.damages} onChange={(v) => setData('damages', v)} />
                 </div>
@@ -220,7 +228,10 @@ function Vistoria({ os, canEdit, onDone }: { os: OsFull; canEdit: boolean; onDon
                 <button
                     type="submit"
                     disabled={processing}
-                    className="inline-flex h-12 items-center gap-2 rounded-[3px] bg-[#d42a2a] px-5 text-[15px] font-semibold text-white disabled:opacity-60 md:h-9 md:text-[13px]"
+                    className={cn(
+                        'h-12 items-center gap-2 rounded-[3px] bg-[#d42a2a] px-5 text-[15px] font-semibold text-white disabled:opacity-60 md:inline-flex md:h-9 md:text-[13px]',
+                        os.inspected_at ? 'inline-flex' : 'hidden',
+                    )}
                 >
                     <ClipboardCheck className="size-5 md:size-4" /> {os.inspected_at ? 'Gravar alterações' : 'Concluir vistoria'}
                 </button>
@@ -567,7 +578,7 @@ const toNumber = (v: string) => Number(v.includes(',') ? v.replace(/\./g, '').re
 /** Valor e quantidade de um item do orçamento (mesma lógica na tabela do computador e nos cartões do celular). */
 function useItemEditor(item: OsItem, osId: number, draft: RefObject<BudgetDraft>) {
     // valores no formato brasileiro (45,90), como o balcão digita
-    const [price, setPrice] = useState(item.unit_price ? item.unit_price.toFixed(2).replace('.', ',') : '0');
+    const [price, setPrice] = useState(item.unit_price ? item.unit_price.toFixed(2).replace('.', ',') : '');
     const [qty, setQty] = useState(String(item.quantity).replace('.', ','));
     const values = (p = price, q = qty) => ({ unit_price: toNumber(p), quantity: toNumber(q) || 1 });
     const keep = (p: string, q: string) => {
@@ -641,6 +652,7 @@ function ItemCard({ item, osId, draft }: { item: OsItem; osId: number; draft: Re
                         onChange={(ev) => e.changeQty(ev.target.value)}
                         onBlur={e.save}
                         inputMode="decimal"
+                        onFocus={selectOnFocus}
                         className="h-11 text-right text-base tabular-nums"
                         aria-label="Quantidade"
                     />
@@ -651,8 +663,10 @@ function ItemCard({ item, osId, draft }: { item: OsItem; osId: number; draft: Re
                         onChange={(ev) => e.changePrice(ev.target.value)}
                         onBlur={e.save}
                         inputMode="decimal"
+                        onFocus={selectOnFocus}
                         className={cn('h-11 text-right text-base font-semibold tabular-nums', e.noPrice && 'border-amber-400')}
                         aria-label="Valor unitário"
+                        placeholder="0,00"
                     />
                 </Field>
             </div>
@@ -743,6 +757,7 @@ function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: Ref
                     onChange={(e) => changeQty(e.target.value)}
                     onBlur={save}
                     inputMode="decimal"
+                    onFocus={selectOnFocus}
                     className="text-right tabular-nums"
                     aria-label="Quantidade"
                 />
@@ -753,8 +768,10 @@ function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: Ref
                     onChange={(e) => changePrice(e.target.value)}
                     onBlur={save}
                     inputMode="decimal"
+                    onFocus={selectOnFocus}
                     className={cn('text-right tabular-nums', noPrice && 'border-amber-400')}
                     aria-label="Valor unitário"
+                    placeholder="0,00"
                 />
             </td>
             <td className="w-28 px-2.5 py-1 text-right font-semibold tabular-nums">{money(item.total)}</td>
@@ -810,6 +827,7 @@ function AddItem({ osId, sensitive }: { osId: number; sensitive: boolean }) {
                     value={data.quantity}
                     onChange={(e) => setData('quantity', e.target.value)}
                     inputMode="decimal"
+                    onFocus={selectOnFocus}
                     className="text-right tabular-nums"
                 />
             </Field>
@@ -819,6 +837,7 @@ function AddItem({ osId, sensitive }: { osId: number; sensitive: boolean }) {
                         value={data.unit_price}
                         onChange={(e) => setData('unit_price', e.target.value)}
                         inputMode="decimal"
+                        onFocus={selectOnFocus}
                         className="text-right tabular-nums"
                     />
                 </Field>
@@ -854,6 +873,7 @@ function Totais({ os, draft, onSave, saving }: { os: OsFull; draft: RefObject<Bu
                         draft.current.discount = num(e.target.value);
                     }}
                     inputMode="decimal"
+                    onFocus={selectOnFocus}
                     className="text-right tabular-nums"
                 />
             </Field>
@@ -998,6 +1018,7 @@ function Pagamentos({ os, openSignal = 0 }: { os: OsFull; openSignal?: number })
                                 value={data.amount}
                                 onChange={(e) => setData('amount', e.target.value)}
                                 inputMode="decimal"
+                                onFocus={selectOnFocus}
                                 className="text-right tabular-nums"
                             />
                         </Field>
@@ -1086,7 +1107,13 @@ function PayLink({ os, remaining }: { os: OsFull; remaining: number }) {
                     <Input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://..." inputMode="url" />
                 </Field>
                 <Field label="Valor do link">
-                    <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" className="text-right tabular-nums" />
+                    <Input
+                        value={amount}
+                        onChange={(e) => setAmount(e.target.value)}
+                        inputMode="decimal"
+                        onFocus={selectOnFocus}
+                        className="text-right tabular-nums"
+                    />
                 </Field>
             </div>
             {link && !valid && <p className="text-[11px] text-amber-700">Cole o link completo (começa com https://).</p>}
@@ -1203,8 +1230,36 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const extrasPriced = pendingExtras.length > 0 && pendingExtras.every((i) => (i.unit_price ?? 0) > 0);
     // a vistoria começa depois de "Iniciar atendimento" (em "Recebido" o carro ainda espera o mecânico)
     const canInspect = !['aguardando', 'recebido', 'entregue', 'cancelada'].includes(os.status);
+    // "Trocar = entra no orçamento": o que foi marcado assim no checklist e ainda não virou item
+    const revision = (os.revision ?? {}) as Record<string, string>;
+    const trocar = work.checklist
+        ? REVISION_GROUPS.flatMap((g) => g.items)
+              .filter((i) => revision[i.key] === 'trocar')
+              .filter((i) => !os.items.some((it) => it.description.toLowerCase().includes(i.label.toLowerCase())))
+        : [];
+    const canSuggest = trocar.length > 0 && ['recebido', 'diagnostico', 'orcamento'].includes(os.status);
+    // um de cada vez (o sistema não aceita dois envios ao mesmo tempo)
+    const addTrocar = (labels: string[]) => {
+        const [first, ...rest] = labels;
+        if (!first) return;
+        setBusy(true);
+        router.post(
+            route('os.items.store', os.id),
+            { type: 'peca', description: first, quantity: 1 },
+            { preserveScroll: true, onSuccess: () => addTrocar(rest), onFinish: () => !rest.length && setBusy(false) },
+        );
+    };
 
-    const setStatus = (status: OsStatus) => {
+    const openBalance = Math.max(0, Math.round(((os.total ?? 0) - (os.billed_total ?? 0)) * 100) / 100);
+    const setStatus = async (status: OsStatus) => {
+        // o carro não sai sem o balcão ver quanto falta receber
+        if (status === 'entregue' && sensitive && openBalance > 0.009) {
+            const ok = await ask(
+                `Ainda falta receber ${money(openBalance)} desta OS. Entregar o carro mesmo assim? O valor fica em "A receber" no financeiro.`,
+                { okLabel: 'Entregar mesmo assim', danger: true },
+            );
+            if (!ok) return;
+        }
         setBusy(true);
         router.patch(route('os.status', os.id), { status }, { preserveScroll: true, onError: showError, onFinish: () => setBusy(false) });
     };
@@ -1249,13 +1304,19 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const primary = (() => {
         if (os.status === 'aguardando' && sensitive) return { label: 'Cliente chegou', run: () => setCadastro('checkin') };
         if (os.status === 'diagnostico' && !os.inspected_at)
-            return {
-                label: 'Fazer vistoria de entrada',
-                run: () => {
-                    setTab('vistoria');
-                    requestAnimationFrame(() => document.getElementById('os-abas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-                },
-            };
+            // já na aba da vistoria: o botão grava a vistoria preenchida (antes mandava "fazer" o que já estava na tela)
+            return tab === 'vistoria'
+                ? {
+                      label: 'Concluir vistoria',
+                      run: () => (document.getElementById('form-vistoria') as HTMLFormElement | null)?.requestSubmit(),
+                  }
+                : {
+                      label: 'Fazer vistoria de entrada',
+                      run: () => {
+                          setTab('vistoria');
+                          requestAnimationFrame(() => document.getElementById('os-abas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                      },
+                  };
         // diagnóstico/checklist ainda aberto: concluir antes de enviar
         if (os.status === 'diagnostico' && !os.work_done_at) {
             // já na aba do diagnóstico/checklist: o botão conclui e segue (no celular é o único botão, no rodapé)
@@ -1535,7 +1596,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                         goTab('itens');
                                         setPayOpen((n) => n + 1);
                                     }}
-                                    className="inline-flex h-9 items-center gap-1.5 rounded-[3px] border border-green-800 bg-white px-3 text-[13px] font-semibold text-green-800 md:h-7 dark:bg-zinc-900"
+                                    className="hidden h-9 items-center gap-1.5 rounded-[3px] border border-green-800 bg-white px-3 text-[13px] font-semibold text-green-800 md:inline-flex md:h-7 dark:bg-zinc-900"
                                 >
                                     Lançar pagamento
                                 </button>
@@ -1824,6 +1885,37 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             </div>
                         )}
 
+                        {tab === 'itens' && canSuggest && (
+                            <div className="mb-3 rounded-[3px] border border-amber-300 bg-amber-50 px-3 py-2.5 text-[14px] md:text-[13px] dark:border-amber-800 dark:bg-amber-950/40">
+                                <p className="font-semibold">Marcados como “Trocar” no checklist e ainda fora do orçamento:</p>
+                                <ul className="mt-1.5 grid gap-1.5">
+                                    {trocar.map((i) => (
+                                        <li key={i.key} className="flex items-center justify-between gap-2">
+                                            <span>{i.label}</span>
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => addTrocar([i.label])}
+                                                className="inline-flex h-10 items-center gap-1 rounded-[3px] border border-zinc-800 bg-white px-3 text-[13px] font-semibold disabled:opacity-50 md:h-7 dark:bg-zinc-900"
+                                            >
+                                                <Plus className="size-3.5" /> Incluir
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                                {trocar.length > 1 && (
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => addTrocar(trocar.map((i) => i.label))}
+                                        className="mt-2 inline-flex h-10 items-center gap-1 rounded-[3px] border border-zinc-800 bg-zinc-900 px-3 text-[13px] font-semibold text-white disabled:opacity-50 md:h-8"
+                                    >
+                                        <Plus className="size-3.5" /> Incluir todos
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
                         {tab === 'itens' && (
                             <div className={cn('grid gap-3', sensitive && 'xl:grid-cols-[1fr_260px]')}>
                                 <div className="min-w-0 overflow-hidden rounded-[4px] border border-[#c9cdd3]">
@@ -1910,6 +2002,36 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                                     className: 'w-28',
                                                 },
                                                 { label: 'Qtd', render: (r: OsItem) => r.quantity, align: 'right', className: 'w-16' },
+                                                ...(isMechanic && ['recebido', 'diagnostico'].includes(os.status)
+                                                    ? [
+                                                          {
+                                                              label: '',
+                                                              render: (r: OsItem) => (
+                                                                  <button
+                                                                      type="button"
+                                                                      aria-label="Tirar este pedido"
+                                                                      className="grid size-9 place-items-center rounded-[3px] text-zinc-500 hover:bg-red-50 hover:text-red-700 md:size-7"
+                                                                      onClick={async (ev) => {
+                                                                          ev.stopPropagation();
+                                                                          if (
+                                                                              await ask(`Tirar "${r.description}" do pedido?`, {
+                                                                                  danger: true,
+                                                                                  okLabel: 'Tirar',
+                                                                              })
+                                                                          )
+                                                                              router.delete(route('os.items.destroy', [os.id, r.id]), {
+                                                                                  preserveScroll: true,
+                                                                              });
+                                                                      }}
+                                                                  >
+                                                                      <Trash2 className="size-4" />
+                                                                  </button>
+                                                              ),
+                                                              className: 'w-12',
+                                                              align: 'center' as const,
+                                                          },
+                                                      ]
+                                                    : []),
                                             ]}
                                             rows={os.items}
                                             rowKey={(r) => r.id}
@@ -1966,12 +2088,20 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                         {tab === 'vistoria' &&
                             (os.status === 'recebido' ? (
                                 <div className="grid justify-items-start gap-3 rounded-[3px] border border-cyan-300 bg-cyan-50 px-4 py-4 text-[15px] md:text-[13px] dark:border-cyan-800 dark:bg-cyan-950/40">
-                                    <p>
-                                        <b>Carro na oficina, esperando o mecânico.</b> Toque em <b>Iniciar atendimento</b> para começar: a vistoria de
-                                        entrada vem logo em seguida.
-                                    </p>
+                                    {auth.user.role === 'balcao' ? (
+                                        <p>
+                                            <b>Na fila do mecânico.</b> Ele toca em <b>Iniciar atendimento</b> e faz a vistoria de entrada. Esta tela
+                                            se atualiza sozinha.
+                                        </p>
+                                    ) : (
+                                        <p>
+                                            <b>Carro na oficina, esperando o mecânico.</b> Toque em <b>Iniciar atendimento</b> para começar: a
+                                            vistoria de entrada vem logo em seguida.
+                                        </p>
+                                    )}
                                     <button
                                         type="button"
+                                        hidden={auth.user.role === 'balcao'}
                                         onClick={() => setStatus('diagnostico')}
                                         disabled={busy}
                                         className="hidden h-9 items-center gap-1.5 rounded-[3px] border border-[#c42525] bg-[#d42a2a] px-4 text-[13px] font-semibold text-white disabled:opacity-60 md:inline-flex"

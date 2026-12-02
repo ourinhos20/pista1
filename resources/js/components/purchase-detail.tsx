@@ -1,7 +1,7 @@
 import { ask } from '@/components/ask-dialog';
 import { Tool } from '@/components/erp';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { dateBr } from '@/lib/finance';
+import { dateBr, todayIso } from '@/lib/finance';
 import { money } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import { Link, router } from '@inertiajs/react';
@@ -24,7 +24,7 @@ export type PurchaseRow = {
 
 export function PaidTag({ r }: { r: PurchaseRow }) {
     if (!r.entries.length) return <span className="text-zinc-400">—</span>;
-    const overdue = !r.paid && r.entries.some((e) => !e.paid_at && e.due_date < new Date().toISOString().slice(0, 10));
+    const overdue = !r.paid && r.entries.some((e) => !e.paid_at && e.due_date < todayIso());
     return (
         <span
             className={cn(

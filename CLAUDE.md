@@ -52,6 +52,10 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
   - Cada OS guarda desde quando está na etapa (`status_changed_at`); o painel acusa o que está parado há muito tempo.
   - **O tipo de serviço define a ficha do mecânico:** revisão/preventiva → só o checklist; defeito/outro → só relato e diagnóstico (sem tipo, as duas). O Imprimir da OS segue a mesma regra (`workFor` em `resources/js/lib/os.ts`).
   - O master faz e altera tudo.
+  - **O balcão não pula etapas pelo "Alterar etapa"**: antes da aprovação do cliente não vai para pagamento/peças/execução/pronto, e sem sinal não libera o mecânico (o sócio pode). "Iniciar atendimento" é do mecânico (ou sócio); para o balcão, a OS em "Recebido" mostra "Na fila do mecânico".
+  - **Entregar com valor em aberto** pede confirmação mostrando quanto falta e anota no histórico ("Entregue com R$ X a receber").
+  - O mecânico pode **tirar a peça que pediu por engano** enquanto a OS está em recebido/diagnóstico e o item não tem valor; depois disso, só o balcão.
+  - Item marcado **"Trocar" no checklist** aparece como sugestão com **Incluir** na aba Peças e serviços até virar item do orçamento.
 - **Agenda de horários** (`app/Support/Agenda.php`, tela `agenda/index`, menu Atendimento › Agenda de horários e "Agenda" no rodapé do celular do balcão):
   - Cada agendamento é **orçamento** (rápido, horário de 30 min; cabem vários no dia) ou **serviço** (o carro fica; ocupa uma das vagas de serviço do dia). Revisão/preventiva sugerem serviço; o resto, orçamento (`booking_kind` na OS).
   - Regras decididas pelo dono (padrão, o sócio muda em "Regras da agenda"): **segunda a sexta** (sábado e domingo fechados), almoço 12h–13h, **orçamentos das 8h às 17h** (o último começa 16h30), 1 por vez; **3 serviços por dia**, chegada das 8h às 10h; pelo site, a partir de amanhã e até 30 dias.
@@ -92,6 +96,11 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
   - Quando a etapa muda (Cliente chegou, Iniciar atendimento, vistoria/diagnóstico concluídos), a tela da OS **abre sozinha a aba da etapa nova** (antes ficava parada numa aba bloqueada).
   - Quem está esperando outra pessoa (mecânico esperando o balcão; balcão esperando o mecânico ou o cliente aprovar) vê a OS **se atualizar sozinha a cada 20 s** (`usePoll` em `os/show.tsx`).
   - No celular, as peças e serviços do orçamento aparecem em **cartões** com Qtd e Valor unitário grandes (a tabela fica só no computador), e o "Incluir" também tem o valor.
+  - **Campos de valor** começam vazios ("0,00" apagadinho) e **selecionam tudo ao tocar** (`selectOnFocus` em `os/show.tsx`): digitar substitui em vez de emendar.
+  - Na aba da vistoria, o botão principal (rodapé do celular) é **"Concluir vistoria"** e grava o formulário (`#form-vistoria`); o botão repetido dentro do formulário fica só no computador.
+  - **Nova OS:** sair com dados digitados (barra de baixo, menu, tecla F) pede confirmação antes de perder o que foi preenchido.
+  - **Datas no navegador:** "hoje" é sempre `todayIso()` de `resources/js/lib/finance.ts` (horário daqui). Nunca `new Date().toISOString()`: é o horário de Londres e, depois das 21h, vira o dia seguinte (conta de hoje aparecia como vencida).
+  - **Parcelado** (lançamentos e compras): ao escolher 2x ou mais, o 1º vencimento vem para o mês seguinte e aparece o resumo da 1ª e da última parcela (`addMonths` em `lib/finance.ts`).
 - **Avarias da lataria:** desenho técnico só em linhas (`public/images/vistoria-carro.webp`, 5 vistas recortadas da imagem que o dono mandou: os dois lados em cima; traseira, vista de cima e frente embaixo) em `resources/js/components/car-diagram.tsx`. Cada marca guarda a versão do desenho (`v: 3`); marcas antigas continuam no desenho em que foram feitas (sem `v` = só de cima; `v: 2` = 5 vistas desenhadas), para não mudarem de lugar. No celular o desenho fica maior e arrasta para o lado.
 - **As fichas A4 precisam caber em uma folha.** Confira a altura do conteúdo de `.print-sheet`: deve ser ≤ ~1047 px com largura de 794 px.
 

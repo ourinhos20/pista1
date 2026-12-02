@@ -430,6 +430,12 @@ class ServiceOrderController extends Controller
             if ($new === OsStatus::Aprovacao) {
                 $this->assertPriced($os, $fail);
             }
+            // sem a aprovação do cliente não se pula para as etapas seguintes (o sócio pode)
+            $beforeApproval = [OsStatus::Aguardando, OsStatus::Recebido, OsStatus::Diagnostico, OsStatus::Orcamento];
+            if (in_array($new, [OsStatus::Pagamento, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto], true)
+                && in_array($os->status, $beforeApproval, true)) {
+                $fail('Primeiro o orçamento vai para o cliente e ele aprova. Depois vem o pagamento e a execução.');
+            }
             // o mecânico só começa com o sinal ou o pagamento lançado (o sócio pode liberar sem)
             if (in_array($new, [OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto], true)
                 && in_array($os->status, [OsStatus::Aprovacao, OsStatus::Pagamento], true)
@@ -445,16 +451,22 @@ class ServiceOrderController extends Controller
             $os->rejected_at = null;
         }
 
-        $os->status = $new;
+        $note = $data['note'] ?? null;
         if ($new === OsStatus::Entregue) {
             $os->delivered_at = now();
+            $os->loadMissing(['items', 'payments']);
+            $open = round($os->total() - (float) $os->payments->where('type', 'entrada')->sum('amount'), 2);
+            if ($open > 0.009) {
+                $note = trim(($note ? "{$note} · " : '').'Entregue com R$ '.number_format($open, 2, ',', '.').' a receber');
+            }
         }
+        $os->status = $new;
         // mecânico que começa uma OS sem dono passa a ser o responsável
         if ($user->isMechanic() && ! $os->mechanic_id) {
             $os->mechanic_id = $user->id;
         }
         $os->save();
-        $os->logEvent($user, $data['note'] ?? null);
+        $os->logEvent($user, $note);
 
         return back()->with('success', 'Etapa: '.$new->label());
     }

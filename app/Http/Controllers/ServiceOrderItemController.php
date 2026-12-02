@@ -68,6 +68,13 @@ class ServiceOrderItemController extends Controller
     public function destroy(Request $request, ServiceOrder $os, ServiceOrderItem $item): RedirectResponse
     {
         abort_unless($item->service_order_id === $os->id, 404);
+        // mecânico: só tira o que pediu por engano, enquanto o carro está com ele e o item ainda não tem valor
+        if ($request->user()->isMechanic()) {
+            if (! in_array($os->status, [OsStatus::Recebido, OsStatus::Diagnostico], true) || (float) $item->unit_price > 0) {
+                return back()->with('error', 'Esta peça já foi orçada: peça ao balcão para tirar.');
+            }
+            $os->logEvent($request->user(), 'Tirou o pedido: '.$item->description);
+        }
         $item->delete();
 
         return back()->with('success', 'Item removido.');
