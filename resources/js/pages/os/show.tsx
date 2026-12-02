@@ -32,7 +32,7 @@ import {
 import { REVISION_GROUPS, REVISION_TOTAL, REVISION_VALUES, type RevisionValue } from '@/lib/revisao';
 import { cn } from '@/lib/utils';
 import type { Damage, OsEvent, OsFull, OsItem, OsStatus, SharedData } from '@/types';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage, usePoll } from '@inertiajs/react';
 import {
     ArrowRight,
     CalendarClock,
@@ -564,9 +564,11 @@ type BudgetDraft = { items: Record<number, { quantity: number; unit_price: numbe
 /** "1.234,56" ou "1234.56" -> 1234.56 */
 const toNumber = (v: string) => Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v) || 0;
 
-function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: RefObject<BudgetDraft> }) {
-    const [price, setPrice] = useState(String(item.unit_price ?? 0));
-    const [qty, setQty] = useState(String(item.quantity));
+/** Valor e quantidade de um item do orçamento (mesma lógica na tabela do computador e nos cartões do celular). */
+function useItemEditor(item: OsItem, osId: number, draft: RefObject<BudgetDraft>) {
+    // valores no formato brasileiro (45,90), como o balcão digita
+    const [price, setPrice] = useState(item.unit_price ? item.unit_price.toFixed(2).replace('.', ',') : '0');
+    const [qty, setQty] = useState(String(item.quantity).replace('.', ','));
     const values = (p = price, q = qty) => ({ unit_price: toNumber(p), quantity: toNumber(q) || 1 });
     const keep = (p: string, q: string) => {
         draft.current.items[item.id] = values(p, q);
@@ -576,9 +578,121 @@ function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: Ref
         if (v.unit_price === item.unit_price && v.quantity === item.quantity) return;
         router.put(route('os.items.update', [osId, item.id]), { ...item, ...v }, { preserveScroll: true });
     };
-    const noPrice = !item.unit_price && item.approval !== 'recusado';
     const setApproval = (approval: 'aprovado' | 'recusado' | null) =>
         router.patch(route('os.items.approval', [osId, item.id]), { approval }, { preserveScroll: true });
+    const remove = async () =>
+        (await ask(`Remover "${item.description}"?`, { danger: true, okLabel: 'Remover' })) &&
+        router.delete(route('os.items.destroy', [osId, item.id]), { preserveScroll: true });
+    return {
+        price,
+        qty,
+        changePrice: (p: string) => {
+            setPrice(p);
+            keep(p, qty);
+        },
+        changeQty: (q: string) => {
+            setQty(q);
+            keep(price, q);
+        },
+        save,
+        setApproval,
+        remove,
+        noPrice: !item.unit_price && item.approval !== 'recusado',
+    };
+}
+
+/** Item do orçamento no celular: cartão com campos grandes (a tabela cortava o valor para o lado). */
+function ItemCard({ item, osId, draft }: { item: OsItem; osId: number; draft: RefObject<BudgetDraft> }) {
+    const e = useItemEditor(item, osId, draft);
+    const refused = item.approval === 'recusado';
+    return (
+        <div
+            className={cn(
+                'grid gap-2.5 border-b border-[#e3e5e8] px-3 py-3 last:border-b-0',
+                e.noPrice && 'bg-amber-50/70 dark:bg-amber-950/20',
+                refused && 'text-zinc-400',
+            )}
+        >
+            <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-zinc-500 uppercase">{item.type === 'peca' ? 'Peça' : 'Serviço'}</span>
+                    <p className={cn('text-[15px] leading-snug font-semibold', refused && 'line-through')}>
+                        {item.description}
+                        {item.extra && (
+                            <span className="ml-1.5 rounded-[2px] bg-amber-400 px-1 align-middle text-[10px] font-bold text-black uppercase">
+                                complementar
+                            </span>
+                        )}
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    aria-label="Remover item"
+                    className="grid size-10 shrink-0 place-items-center rounded-[3px] text-zinc-500 hover:bg-red-50 hover:text-red-700"
+                    onClick={e.remove}
+                >
+                    <Trash2 className="size-4" />
+                </button>
+            </div>
+            <div className="grid grid-cols-[80px_minmax(0,1fr)] gap-2">
+                <Field label="Qtd">
+                    <Input
+                        value={e.qty}
+                        onChange={(ev) => e.changeQty(ev.target.value)}
+                        onBlur={e.save}
+                        inputMode="decimal"
+                        className="h-11 text-right text-base tabular-nums"
+                        aria-label="Quantidade"
+                    />
+                </Field>
+                <Field label="Valor unitário (R$)">
+                    <Input
+                        value={e.price}
+                        onChange={(ev) => e.changePrice(ev.target.value)}
+                        onBlur={e.save}
+                        inputMode="decimal"
+                        className={cn('h-11 text-right text-base font-semibold tabular-nums', e.noPrice && 'border-amber-400')}
+                        aria-label="Valor unitário"
+                    />
+                </Field>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5">
+                    <button
+                        type="button"
+                        title="Cliente aprovou"
+                        onClick={() => e.setApproval(item.approval === 'aprovado' ? null : 'aprovado')}
+                        className={cn(
+                            'grid size-10 place-items-center rounded-[3px] border',
+                            item.approval === 'aprovado' ? 'border-green-700 bg-green-700 text-white' : 'border-[#c9cdd3] text-zinc-400',
+                        )}
+                    >
+                        <Check className="size-4" />
+                    </button>
+                    <button
+                        type="button"
+                        title="Cliente recusou"
+                        onClick={() => e.setApproval(refused ? null : 'recusado')}
+                        className={cn(
+                            'grid size-10 place-items-center rounded-[3px] border',
+                            refused ? 'border-zinc-700 bg-zinc-700 text-white' : 'border-[#c9cdd3] text-zinc-400',
+                        )}
+                    >
+                        <X className="size-4" />
+                    </button>
+                    <span className="text-[12px] text-zinc-500">{item.approval === 'aprovado' ? 'aprovado' : refused ? 'recusado' : 'pendente'}</span>
+                </span>
+                <span className="text-right">
+                    <span className="block text-[10px] font-bold text-zinc-500 uppercase">Total</span>
+                    <b className="text-[15px] tabular-nums">{money(item.total)}</b>
+                </span>
+            </div>
+        </div>
+    );
+}
+
+function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: RefObject<BudgetDraft> }) {
+    const { price, qty, changePrice, changeQty, save, setApproval, remove, noPrice } = useItemEditor(item, osId, draft);
     return (
         <tr
             className={cn(
@@ -626,10 +740,7 @@ function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: Ref
             <td className="w-20 px-1.5 py-1">
                 <Input
                     value={qty}
-                    onChange={(e) => {
-                        setQty(e.target.value);
-                        keep(price, e.target.value);
-                    }}
+                    onChange={(e) => changeQty(e.target.value)}
                     onBlur={save}
                     inputMode="decimal"
                     className="text-right tabular-nums"
@@ -639,10 +750,7 @@ function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: Ref
             <td className="w-32 px-1.5 py-1">
                 <Input
                     value={price}
-                    onChange={(e) => {
-                        setPrice(e.target.value);
-                        keep(e.target.value, qty);
-                    }}
+                    onChange={(e) => changePrice(e.target.value)}
                     onBlur={save}
                     inputMode="decimal"
                     className={cn('text-right tabular-nums', noPrice && 'border-amber-400')}
@@ -655,10 +763,7 @@ function ItemRow({ item, osId, draft }: { item: OsItem; osId: number; draft: Ref
                     type="button"
                     aria-label="Remover item"
                     className="grid size-9 place-items-center rounded-[3px] text-zinc-500 hover:bg-red-50 hover:text-red-700 md:size-7"
-                    onClick={async () =>
-                        (await ask(`Remover "${item.description}"?`, { danger: true, okLabel: 'Remover' })) &&
-                        router.delete(route('os.items.destroy', [osId, item.id]), { preserveScroll: true })
-                    }
+                    onClick={remove}
                 >
                     <Trash2 className="size-4" />
                 </button>
@@ -676,7 +781,10 @@ function AddItem({ osId, sensitive }: { osId: number; sensitive: boolean }) {
     });
     return (
         <form
-            className="grid items-end gap-2 border-t border-[#d7dade] bg-[#f6f7f8] p-2.5 sm:grid-cols-[130px_1fr_80px_auto] lg:grid-cols-[130px_1fr_80px_120px_auto] dark:bg-zinc-800"
+            className={cn(
+                'grid grid-cols-2 items-end gap-2 border-t border-[#d7dade] bg-[#f6f7f8] p-2.5 dark:bg-zinc-800',
+                sensitive ? 'sm:grid-cols-[130px_1fr_80px_120px_auto]' : 'sm:grid-cols-[130px_1fr_80px_auto]',
+            )}
             onSubmit={(e) => {
                 e.preventDefault();
                 const n = (v: string) => (v.trim() === '' ? null : Number(v.replace(/\./g, '').replace(',', '.')) || 0);
@@ -684,13 +792,13 @@ function AddItem({ osId, sensitive }: { osId: number; sensitive: boolean }) {
                 post(route('os.items.store', osId), { preserveScroll: true, onSuccess: () => reset('description', 'unit_price', 'quantity') });
             }}
         >
-            <Field label="Tipo">
+            <Field label="Tipo" className="col-span-2 sm:col-span-1">
                 <select className={selectCls} value={data.type} onChange={(e) => setData('type', e.target.value as 'peca' | 'servico')}>
                     <option value="peca">Peça</option>
                     <option value="servico">Serviço</option>
                 </select>
             </Field>
-            <Field label="Descrição" error={errors.description}>
+            <Field label="Descrição" error={errors.description} className="col-span-2 sm:col-span-1">
                 <Input
                     value={data.description}
                     onChange={(e) => setData('description', e.target.value)}
@@ -706,7 +814,7 @@ function AddItem({ osId, sensitive }: { osId: number; sensitive: boolean }) {
                 />
             </Field>
             {sensitive && (
-                <Field label="Valor unitário" className="hidden lg:grid">
+                <Field label="Valor unitário">
                     <Input
                         value={data.unit_price}
                         onChange={(e) => setData('unit_price', e.target.value)}
@@ -718,7 +826,7 @@ function AddItem({ osId, sensitive }: { osId: number; sensitive: boolean }) {
             <button
                 type="submit"
                 disabled={processing || !data.description}
-                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-[3px] border border-zinc-800 bg-zinc-900 px-3 text-[13px] font-semibold text-white disabled:opacity-50 md:h-8"
+                className="col-span-2 inline-flex h-11 items-center justify-center gap-1.5 rounded-[3px] border border-zinc-800 bg-zinc-900 px-3 text-[13px] font-semibold text-white disabled:opacity-50 sm:col-span-1 md:h-8"
             >
                 <Plus className="size-4" /> Incluir
             </button>
@@ -1034,12 +1142,33 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const lockWork = sequence && !os.inspected_at;
     const lockAfter = sequence && !os.work_done_at;
     const n = (i: number, label: string) => (sequence ? `${i} · ${label}` : label);
-    const [tab, setTab] = useState<Tab>(() => {
+    const defaultTab = (): Tab => {
         if (sequence) return !os.inspected_at ? 'vistoria' : !os.work_done_at ? workTab : 'itens';
         if (needsInspection && !sensitive) return 'vistoria';
         if (sensitive && ['orcamento', 'aprovacao', 'pagamento', 'pecas', 'execucao'].includes(os.status)) return 'itens';
         return workTab;
-    });
+    };
+    const [tab, setTab] = useState<Tab>(defaultTab);
+    // a etapa mudou (Cliente chegou, Iniciar atendimento, vistoria ou diagnóstico concluídos...): abre a aba da etapa nova.
+    // Antes a tela ficava parada numa aba bloqueada e era preciso sair e entrar de novo.
+    const stage = `${os.status}|${!!os.inspected_at}|${!!os.work_done_at}`;
+    const lastStage = useRef(stage);
+    useEffect(() => {
+        if (lastStage.current === stage) return;
+        lastStage.current = stage;
+        setTab(defaultTab());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [stage]);
+    // quem está esperando outra pessoa (mecânico esperando o balcão, balcão esperando o mecânico ou o cliente)
+    // vê a tela se atualizar sozinha, sem precisar sair e entrar de novo
+    const waiting = isMechanic ? !!WAITING_FOR[os.status] : ['recebido', 'diagnostico', 'aprovacao', 'execucao'].includes(os.status);
+    const poll = usePoll(20000, { only: ['os'] }, { autoStart: false });
+    useEffect(() => {
+        if (waiting) poll.start();
+        else poll.stop();
+        return () => poll.stop();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [waiting]);
     // se o balcão trocar o tipo, a aba que sumiu dá lugar à que ficou
     useEffect(() => {
         if (tab === 'diag' && !work.diag) setTab('revisao');
@@ -1072,7 +1201,8 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const pendingPrice = active.some((i) => !i.unit_price);
     const pendingExtras = os.items.filter((i) => i.extra && i.approval === null);
     const extrasPriced = pendingExtras.length > 0 && pendingExtras.every((i) => (i.unit_price ?? 0) > 0);
-    const canInspect = !['aguardando', 'entregue', 'cancelada'].includes(os.status);
+    // a vistoria começa depois de "Iniciar atendimento" (em "Recebido" o carro ainda espera o mecânico)
+    const canInspect = !['aguardando', 'recebido', 'entregue', 'cancelada'].includes(os.status);
 
     const setStatus = (status: OsStatus) => {
         setBusy(true);
@@ -1138,15 +1268,12 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                 run: () => {
                     goTab('itens');
                     // cursor no primeiro valor em branco
-                    setTimeout(
-                        () =>
-                            (
-                                document.querySelector(
-                                    '#os-abas input[aria-label="Valor unitário"].border-amber-400, #os-abas input[aria-label="Valor unitário"]',
-                                ) as HTMLInputElement | null
-                            )?.focus(),
-                        350,
-                    );
+                    setTimeout(() => {
+                        const inputs = [...document.querySelectorAll<HTMLInputElement>('#os-abas input[aria-label="Valor unitário"]')].filter(
+                            (i) => i.offsetParent !== null,
+                        );
+                        (inputs.find((i) => i.classList.contains('border-amber-400')) ?? inputs[0])?.focus();
+                    }, 350);
                 },
             };
         if (os.status === 'orcamento' && sensitive) return { label: 'Enviar orçamento ao cliente', run: () => setSending(true) };
@@ -1701,33 +1828,50 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             <div className={cn('grid gap-3', sensitive && 'xl:grid-cols-[1fr_260px]')}>
                                 <div className="min-w-0 overflow-hidden rounded-[4px] border border-[#c9cdd3]">
                                     {sensitive ? (
-                                        <div className="overflow-x-auto">
-                                            <table className="w-full min-w-[700px] text-[13px]">
-                                                <thead>
-                                                    <tr className="border-b border-[#c9cdd3] bg-[#eceef1] text-left text-[11px] font-bold text-zinc-600 uppercase dark:bg-zinc-800">
-                                                        <th className="h-8 w-20 px-2.5">Tipo</th>
-                                                        <th className="px-2.5">Descrição</th>
-                                                        <th className="px-2.5">Cliente</th>
-                                                        <th className="px-2.5 text-right">Qtd</th>
-                                                        <th className="px-2.5 text-right">Vl. unit.</th>
-                                                        <th className="px-2.5 text-right">Total</th>
-                                                        <th />
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    {os.items.map((i) => (
-                                                        <ItemRow key={`${i.id}-${i.unit_price}-${i.quantity}`} item={i} osId={os.id} draft={draft} />
-                                                    ))}
-                                                    {!os.items.length && (
-                                                        <tr>
-                                                            <td colSpan={7} className="text-muted-foreground px-3 py-6 text-center">
-                                                                Nenhuma peça ou serviço lançado.
-                                                            </td>
+                                        <>
+                                            <div className="md:hidden">
+                                                {os.items.map((i) => (
+                                                    <ItemCard key={`${i.id}-${i.unit_price}-${i.quantity}`} item={i} osId={os.id} draft={draft} />
+                                                ))}
+                                                {!os.items.length && (
+                                                    <p className="text-muted-foreground px-3 py-6 text-center text-[14px]">
+                                                        Nenhuma peça ou serviço lançado.
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="hidden overflow-x-auto md:block">
+                                                <table className="w-full min-w-[700px] text-[13px]">
+                                                    <thead>
+                                                        <tr className="border-b border-[#c9cdd3] bg-[#eceef1] text-left text-[11px] font-bold text-zinc-600 uppercase dark:bg-zinc-800">
+                                                            <th className="h-8 w-20 px-2.5">Tipo</th>
+                                                            <th className="px-2.5">Descrição</th>
+                                                            <th className="px-2.5">Cliente</th>
+                                                            <th className="px-2.5 text-right">Qtd</th>
+                                                            <th className="px-2.5 text-right">Vl. unit.</th>
+                                                            <th className="px-2.5 text-right">Total</th>
+                                                            <th />
                                                         </tr>
-                                                    )}
-                                                </tbody>
-                                            </table>
-                                        </div>
+                                                    </thead>
+                                                    <tbody>
+                                                        {os.items.map((i) => (
+                                                            <ItemRow
+                                                                key={`${i.id}-${i.unit_price}-${i.quantity}`}
+                                                                item={i}
+                                                                osId={os.id}
+                                                                draft={draft}
+                                                            />
+                                                        ))}
+                                                        {!os.items.length && (
+                                                            <tr>
+                                                                <td colSpan={7} className="text-muted-foreground px-3 py-6 text-center">
+                                                                    Nenhuma peça ou serviço lançado.
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </>
                                     ) : (
                                         <Grid
                                             cols={[
@@ -1819,9 +1963,25 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             </div>
                         )}
 
-                        {tab === 'vistoria' && (
-                            <Vistoria os={os} canEdit={canInspect} onDone={() => sequence && !os.work_done_at && goTab(workTab)} />
-                        )}
+                        {tab === 'vistoria' &&
+                            (os.status === 'recebido' ? (
+                                <div className="grid justify-items-start gap-3 rounded-[3px] border border-cyan-300 bg-cyan-50 px-4 py-4 text-[15px] md:text-[13px] dark:border-cyan-800 dark:bg-cyan-950/40">
+                                    <p>
+                                        <b>Carro na oficina, esperando o mecânico.</b> Toque em <b>Iniciar atendimento</b> para começar: a vistoria de
+                                        entrada vem logo em seguida.
+                                    </p>
+                                    <button
+                                        type="button"
+                                        onClick={() => setStatus('diagnostico')}
+                                        disabled={busy}
+                                        className="hidden h-9 items-center gap-1.5 rounded-[3px] border border-[#c42525] bg-[#d42a2a] px-4 text-[13px] font-semibold text-white disabled:opacity-60 md:inline-flex"
+                                    >
+                                        <ArrowRight className="size-4" /> Iniciar atendimento
+                                    </button>
+                                </div>
+                            ) : (
+                                <Vistoria os={os} canEdit={canInspect} onDone={() => sequence && !os.work_done_at && goTab(workTab)} />
+                            ))}
 
                         {tab === 'historico' && (
                             <div className="grid gap-3">

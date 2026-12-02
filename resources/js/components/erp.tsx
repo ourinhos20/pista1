@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils';
 import type { OsCard, OsStatus, Role, SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, CalendarDays, ChevronDown, ClipboardList, Lock, LogOut, Menu, Search, UserCog, Users, X } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 /* ------------------------------------------------------------------ menus */
 
@@ -590,8 +590,14 @@ export function Tabs<T extends string>({
     value: T;
     onChange: (v: T) => void;
 }) {
+    // no celular a faixa de abas desliza: mantém a aba aberta à vista
+    const bar = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const el = bar.current?.querySelector<HTMLElement>('[aria-current="true"]');
+        if (el && bar.current) bar.current.scrollTo({ left: el.offsetLeft - 8, behavior: 'smooth' });
+    }, [value]);
     return (
-        <div className="flex gap-1 overflow-x-auto border-b border-[#e4e6ea] dark:border-zinc-800">
+        <div ref={bar} className="flex gap-1 overflow-x-auto border-b border-[#e4e6ea] dark:border-zinc-800">
             {tabs.map((t) => (
                 <button
                     key={t.value}

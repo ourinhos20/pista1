@@ -165,6 +165,11 @@ class FluxoOsTest extends TestCase
         $os->update(['service_type' => 'defeito', 'diagnosis' => null]);
         $this->actingAs($this->carlos);
 
+        // a vistoria só começa depois de "Iniciar atendimento"
+        $this->patch($this->p("/os/{$os->id}/vistoria"), ['km_in' => 200000, 'fuel_level' => 1])->assertSessionHasErrors('km_in');
+        $this->assertNull($os->fresh()->inspected_at);
+        $this->patch($this->p("/os/{$os->id}/status"), ['status' => 'diagnostico'])->assertSessionHasNoErrors();
+
         // sem vistoria não conclui nada
         $this->patch($this->p("/os/{$os->id}/concluir"), ['diagnosis' => 'x'])->assertSessionHasErrors('work');
         $this->patch($this->p("/os/{$os->id}/vistoria"), ['km_in' => 200000, 'fuel_level' => 1]);
@@ -181,6 +186,21 @@ class FluxoOsTest extends TestCase
     {
         $os = ServiceOrder::where('status', OsStatus::Aguardando)->first();
         $this->actingAs($this->carlos)->patch($this->p("/os/{$os->id}/vistoria"), ['km_in' => 1, 'fuel_level' => 1])->assertStatus(422);
+    }
+
+    public function test_tela_desatualizada_nao_quebra_chegada_nem_inicio(): void
+    {
+        // outra pessoa já recebeu o carro: "Cliente chegou" de novo só avisa
+        $os = ServiceOrder::where('status', OsStatus::Recebido)->first();
+        $this->actingAs($this->balcao)->post($this->p("/os/{$os->id}/chegou"), ['vehicle' => ['plate' => 'ABC1D23']])
+            ->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(OsStatus::Recebido, $os->fresh()->status);
+
+        // dois toques em "Iniciar atendimento": o segundo não repete nada
+        $this->actingAs($this->carlos)->patch($this->p("/os/{$os->id}/status"), ['status' => 'diagnostico'])->assertSessionHasNoErrors();
+        $eventos = $os->events()->count();
+        $this->actingAs($this->carlos)->patch($this->p("/os/{$os->id}/status"), ['status' => 'diagnostico'])->assertSessionHasNoErrors();
+        $this->assertSame($eventos, $os->events()->count());
     }
 
     /* ------------------------------------------------- execução / peças */

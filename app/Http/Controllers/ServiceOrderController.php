@@ -284,7 +284,9 @@ class ServiceOrderController extends Controller
     /** "Cliente chegou": confere/completa o cadastro (placa obrigatória) e libera para a fila do mecânico. */
     public function checkin(Request $request, ServiceOrder $os): RedirectResponse
     {
-        abort_unless($os->status === OsStatus::Aguardando, 422, 'Esta OS já foi recebida.');
+        if ($os->status !== OsStatus::Aguardando) {
+            return back()->with('error', 'Este carro já foi recebido. A tela foi atualizada.');
+        }
         $data = $request->validate($this->cadastroRules(true), ['vehicle.plate.required' => 'Informe a placa para receber o carro.'], ['vehicle.plate' => 'placa']);
 
         OsIntake::updateCadastro($os, $data['client'] ?? [], $data['vehicle'] ?? []);
@@ -300,6 +302,9 @@ class ServiceOrderController extends Controller
         $user = $request->user();
         self::guard($os, $user);
         abort_if(in_array($os->status, [OsStatus::Aguardando, OsStatus::Entregue, OsStatus::Cancelada], true), 422, 'A vistoria é feita com o carro na oficina.');
+        if ($os->status === OsStatus::Recebido) {
+            throw ValidationException::withMessages(['km_in' => 'Toque em "Iniciar atendimento" antes de fazer a vistoria.']);
+        }
 
         $data = $request->validate([
             'km_in' => ['required', 'integer', 'min:0', 'max:9999999'],
@@ -400,6 +405,10 @@ class ServiceOrderController extends Controller
         ]);
         $new = OsStatus::from($data['status']);
         $fail = fn (string $msg) => throw ValidationException::withMessages(['status' => $msg]);
+
+        if ($new === $os->status) {
+            return back()->with('success', 'A OS já está em: '.$new->label().'.');
+        }
 
         // mecânico só anda nas etapas dele
         if ($user->isMechanic() && ! in_array($new->value, OsStatus::mechanicTransitions()[$os->status->value] ?? [], true)) {
