@@ -46,6 +46,7 @@ class BotController extends Controller
         return match (true) {
             str_starts_with($a, 'serv') => 'servico',
             str_starts_with($a, 'orc') => 'orcamento',
+            str_starts_with($a, 'diag') => 'diagnostico',
             default => Agenda::kindFor($tipo),
         };
     }

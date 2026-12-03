@@ -102,15 +102,18 @@ class AgendaTest extends TestCase
         $this->assertSame("{$this->quarta} 09:00", $os->scheduled_at->format('Y-m-d H:i'));
         $this->get(route('agendar.ok'))->assertSee('Horário reservado');
 
-        // o mesmo horário já está ocupado (1 orçamento por vez)
+        // o mesmo horário já está ocupado (1 orçamento por vez) — outro cliente tentando
         $before = ServiceOrder::count();
-        $this->site(['booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 09:00"])->assertSessionHasErrors('preferred_at');
+        $outro = ['phone' => '(11) 98888-0000'];
+        $this->site([...$outro, 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 09:00"])->assertSessionHasErrors('preferred_at');
         // sábado, hoje, fora da grade e sem horário: recusados
-        $this->site(['booking_kind' => 'orcamento', 'preferred_at' => '2026-12-05 09:00'])->assertSessionHasErrors('preferred_at');
-        $this->site(['booking_kind' => 'orcamento', 'preferred_at' => '2026-12-01 15:00'])->assertSessionHasErrors('preferred_at');
-        $this->site(['booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 09:10"])->assertSessionHasErrors('preferred_at');
-        $this->site(['booking_kind' => 'servico', 'preferred_at' => "{$this->quarta} 14:00"])->assertSessionHasErrors('preferred_at');
-        $this->site(['booking_kind' => 'orcamento'])->assertSessionHasErrors('preferred_at');
+        $this->site([...$outro, 'booking_kind' => 'orcamento', 'preferred_at' => '2026-12-05 09:00'])->assertSessionHasErrors('preferred_at');
+        $this->site([...$outro, 'booking_kind' => 'orcamento', 'preferred_at' => '2026-12-01 15:00'])->assertSessionHasErrors('preferred_at');
+        $this->site([...$outro, 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 09:10"])->assertSessionHasErrors('preferred_at');
+        $this->site([...$outro, 'booking_kind' => 'servico', 'preferred_at' => "{$this->quarta} 14:00"])->assertSessionHasErrors('preferred_at');
+        $this->site([...$outro, 'booking_kind' => 'orcamento'])->assertSessionHasErrors('preferred_at');
+        // o mesmo celular não segura um segundo horário
+        $this->site(['booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 10:00"])->assertSessionHasErrors('phone');
         $this->assertSame($before, ServiceOrder::count());
 
         // a lista de horários do site não oferece mais o 09:00 daquele dia
@@ -118,6 +121,55 @@ class AgendaTest extends TestCase
         $this->assertNotContains('09:00', $dia['times']);
         $this->assertContains('09:30', $dia['times']);
         $this->assertNull(collect(Agenda::siteDays('orcamento'))->firstWhere('date', '2026-12-05'), 'sábado nem aparece');
+    }
+
+    public function test_diagnostico_tem_horarios_de_1_hora_e_ja_traz_a_taxa(): void
+    {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->get(route('agendar'))->assertOk()->assertSee('Diagnóstico')->assertSee('R$ 180,00');
+
+        $this->site(['booking_kind' => 'diagnostico', 'preferred_at' => "{$this->quarta} 08:00", 'service_type' => 'revisao'])->assertRedirect(route('agendar.ok'));
+        $os = ServiceOrder::where('origin', 'site')->latest('id')->firstOrFail();
+        $this->assertSame('diagnostico', $os->booking_kind);
+        $this->assertSame('defeito', $os->service_type);
+        $this->assertNull($os->confirmed_at, 'pelo site fica a confirmar');
+        $taxa = $os->items()->firstOrFail();
+        $this->assertSame('Taxa de diagnóstico', $taxa->description);
+        $this->assertEquals(180, $taxa->unit_price);
+        // ocupou o horário de diagnóstico das 8h (de 1 hora), sem tirar vaga de serviço nem de orçamento
+        $dia = Agenda::day(Carbon::parse($this->quarta));
+        $this->assertSame(1, $dia['diag']['used']);
+        $this->assertSame(0, $dia['service']['used']);
+        $this->assertSame(['08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'], Agenda::diagTimes());
+        $this->assertSame('Esse horário já está ocupado.', Agenda::check(Carbon::parse("{$this->quarta} 08:00"), 'diagnostico'));
+        $this->assertNull(Agenda::check(Carbon::parse("{$this->quarta} 09:00"), 'diagnostico'));
+        $this->assertNull(Agenda::check(Carbon::parse("{$this->quarta} 08:00"), 'servico'));
+        $this->assertNotNull(Agenda::check(Carbon::parse("{$this->quarta} 08:30"), 'diagnostico'), 'só de hora em hora');
+
+        // a tela final traz o botão para confirmar pelo WhatsApp com o número da OS
+        $this->get(route('agendar.ok'))->assertSee('Confirmar pelo WhatsApp')->assertSee('wa.me/5511960291342', false);
+
+        // o balcão marca como confirmado
+        $this->actingAs($this->balcao)->get($this->p("/os/{$os->id}"))->assertInertia(fn (Assert $page) => $page->where('os.confirmed', false));
+        $this->actingAs($this->balcao)->patch($this->p("/os/{$os->id}/confirmar"))->assertSessionHasNoErrors();
+        $this->assertNotNull($os->fresh()->confirmed_at);
+        $this->assertTrue($os->events()->where('note', 'Agendamento confirmado pelo cliente (WhatsApp)')->exists());
+    }
+
+    public function test_site_pede_celular_valido_e_limita_por_aparelho(): void
+    {
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        // fixo ou sem DDD: recusado
+        $this->site(['phone' => '(11) 3322-1100', 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 09:00"])->assertSessionHasErrors('phone');
+        $this->site(['phone' => '91234-5678', 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 09:00"])->assertSessionHasErrors('phone');
+        // com 55 na frente vale
+        $this->site(['phone' => '+55 (11) 91111-0001', 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 09:00"])->assertRedirect(route('agendar.ok'));
+        // até 3 por aparelho no dia
+        $this->site(['phone' => '(11) 91111-0002', 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 09:30"])->assertRedirect(route('agendar.ok'));
+        $this->site(['phone' => '(11) 91111-0003', 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 10:00"])->assertRedirect(route('agendar.ok'));
+        $this->site(['phone' => '(11) 91111-0004', 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 10:30"])->assertSessionHasErrors('phone');
+        // balcão e bot já nascem confirmados
+        $this->assertNotNull(ServiceOrder::where('origin', '!=', 'site')->latest('id')->first()->confirmed_at);
     }
 
     public function test_fechar_dia_para_servicos_e_reabrir(): void

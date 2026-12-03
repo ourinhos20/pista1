@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\Cache;
  */
 class Agenda
 {
-    public const KINDS = ['orcamento' => 'Orçamento', 'servico' => 'Serviço'];
+    /** diagnóstico (cobrado) tem horários próprios de 1 hora, separados das vagas de serviço e dos orçamentos */
+    public const KINDS = ['orcamento' => 'Orçamento', 'diagnostico' => 'Diagnóstico', 'servico' => 'Serviço'];
 
     public const SCOPES = ['tudo' => 'Dia fechado', 'servico' => 'Fechado para serviços', 'orcamento' => 'Fechado para orçamentos'];
 
@@ -40,6 +41,14 @@ class Agenda
         'service_end' => '10:00',
         'site_min_days' => 1,
         'site_max_days' => 30,
+        // diagnóstico (decidido pelo dono): valor fixo de R$ 180,00; o sócio pode trocar para cobrança por hora
+        'diag_price' => 180,
+        'diag_mode' => 'fixo', // fixo | hora
+        // diagnóstico em até 1 hora (decidido pelo dono): de hora em hora, das 8h às 17h, 1 por vez
+        'diag_start' => '08:00',
+        'diag_end' => '17:00',
+        'diag_minutes' => 60,
+        'diag_parallel' => 1,
     ];
 
     /** Intervalo entre os horários de chegada dos carros de serviço. */
@@ -60,7 +69,24 @@ class Agenda
 
     public static function kindOf(ServiceOrder $os): string
     {
-        return in_array($os->booking_kind, ['orcamento', 'servico'], true) ? $os->booking_kind : self::kindFor($os->service_type);
+        return array_key_exists((string) $os->booking_kind, self::KINDS) ? $os->booking_kind : self::kindFor($os->service_type);
+    }
+
+    /** Texto do preço do diagnóstico para o cliente ("R$ 80,00 por hora"), ou null se não houver valor. */
+    public static function diagLabel(?array $r = null): ?string
+    {
+        $r ??= self::rules();
+        if ((float) $r['diag_price'] <= 0) {
+            return null;
+        }
+
+        return 'R$ '.number_format((float) $r['diag_price'], 2, ',', '.').($r['diag_mode'] === 'hora' ? ' por hora' : '');
+    }
+
+    /** Que tipo de horário o agendamento ocupa na agenda (cada tipo tem os seus). */
+    public static function slot(string $kind): string
+    {
+        return in_array($kind, ['orcamento', 'diagnostico'], true) ? $kind : 'servico';
     }
 
     private static function min(string $hhmm): int
@@ -91,6 +117,21 @@ class Agenda
         $step = max(10, (int) $r['quote_minutes']);
         $out = [];
         for ($t = self::min($r['quote_start']); $t + $step <= self::min($r['quote_end']); $t += $step) {
+            if (! self::inLunch($t, $step, $r)) {
+                $out[] = self::hhmm($t);
+            }
+        }
+
+        return $out;
+    }
+
+    /** Horários de diagnóstico (1 hora cada; o último termina no horário final), fora do almoço. */
+    public static function diagTimes(?array $r = null): array
+    {
+        $r ??= self::rules();
+        $step = max(15, (int) $r['diag_minutes']);
+        $out = [];
+        for ($t = self::min($r['diag_start']); $t + $step <= self::min($r['diag_end']); $t += $step) {
             if (! self::inLunch($t, $step, $r)) {
                 $out[] = self::hhmm($t);
             }
@@ -157,6 +198,10 @@ class Agenda
 
         $quoteTimes = self::quoteTimes($r);
         $serviceTimes = self::serviceTimes($r);
+        $diagTimes = self::diagTimes($r);
+        $diagStep = max(15, (int) $r['diag_minutes']);
+        $diagCap = max(1, (int) $r['diag_parallel']);
+        $diagClosed = $scope === 'tudo';
         $quoteStep = max(10, (int) $r['quote_minutes']);
         $quoteCap = max(1, (int) $r['quote_parallel']);
         $serviceDayCap = max(0, (int) $r['service_per_day']);
@@ -166,14 +211,17 @@ class Agenda
         $serviceClosed = in_array($scope, ['tudo', 'servico'], true);
 
         // conta cada agendamento no horário em que ele cai
-        $used = ['orcamento' => [], 'servico' => []];
-        $count = ['orcamento' => 0, 'servico' => 0];
+        $used = ['orcamento' => [], 'servico' => [], 'diagnostico' => []];
+        $count = ['orcamento' => 0, 'servico' => 0, 'diagnostico' => 0];
         foreach ($orders as $os) {
-            $kind = self::kindOf($os);
+            $kind = self::slot(self::kindOf($os));
             $count[$kind]++;
             $m = self::min($os->scheduled_at->format('H:i'));
-            $times = $kind === 'servico' ? $serviceTimes : $quoteTimes;
-            $len = $kind === 'servico' ? self::SERVICE_STEP : $quoteStep;
+            [$times, $len] = match ($kind) {
+                'servico' => [$serviceTimes, self::SERVICE_STEP],
+                'diagnostico' => [$diagTimes, $diagStep],
+                default => [$quoteTimes, $quoteStep],
+            };
             foreach ($times as $t) {
                 if ($m >= self::min($t) && $m < self::min($t) + $len) {
                     $used[$kind][$t] = ($used[$kind][$t] ?? 0) + 1;
@@ -192,6 +240,10 @@ class Agenda
             $u = $used['servico'][$t] ?? 0;
             $slots[] = ['time' => $t, 'kind' => 'servico', 'used' => $u, 'free' => min($serviceLeft, max(0, $serviceSlotCap - $u))];
         }
+        foreach ($diagTimes as $t) {
+            $u = $used['diagnostico'][$t] ?? 0;
+            $slots[] = ['time' => $t, 'kind' => 'diagnostico', 'used' => $u, 'free' => $diagClosed ? 0 : max(0, $diagCap - $u)];
+        }
         usort($slots, fn ($a, $b) => [$a['time'], $a['kind']] <=> [$b['time'], $b['kind']]);
 
         return [
@@ -202,6 +254,7 @@ class Agenda
             'blocked' => (bool) $block,
             'service' => ['used' => $count['servico'], 'cap' => $serviceClosed ? 0 : $serviceDayCap, 'closed' => $serviceClosed],
             'quote' => ['used' => $count['orcamento'], 'cap' => $quoteClosed ? 0 : count($quoteTimes) * $quoteCap, 'closed' => $quoteClosed],
+            'diag' => ['used' => $count['diagnostico'], 'cap' => $diagClosed ? 0 : count($diagTimes) * $diagCap, 'closed' => $diagClosed],
             'slots' => $slots,
         ];
     }
@@ -213,6 +266,7 @@ class Agenda
     public static function check(Carbon $at, string $kind, ?int $ignoreOs = null, bool $site = false): ?string
     {
         $r = self::rules();
+        $kind = self::slot($kind);
         if ($at->lt(now())) {
             return 'Esse horário já passou.';
         }
@@ -243,9 +297,11 @@ class Agenda
 
         $slot = collect($day['slots'])->first(fn ($s) => $s['kind'] === $kind && $s['time'] === $at->format('H:i'));
         if (! $slot) {
-            return $kind === 'servico'
-                ? "Os carros de serviço chegam entre {$r['service_start']} e {$r['service_end']}."
-                : "Os orçamentos são das {$r['quote_start']} às {$r['quote_end']}, a cada {$r['quote_minutes']} minutos.";
+            return match ($kind) {
+                'servico' => "Os carros de serviço chegam entre {$r['service_start']} e {$r['service_end']}.",
+                'diagnostico' => "Os diagnósticos são das {$r['diag_start']} às {$r['diag_end']}, a cada {$r['diag_minutes']} minutos.",
+                default => "Os orçamentos são das {$r['quote_start']} às {$r['quote_end']}, a cada {$r['quote_minutes']} minutos.",
+            };
         }
 
         return $slot['free'] > 0 ? null : 'Esse horário já está ocupado.';
@@ -257,6 +313,7 @@ class Agenda
         if ($day['closed'] === 'tudo') {
             return [];
         }
+        $kind = self::slot($kind);
 
         return collect($day['slots'])
             ->filter(fn ($s) => $s['kind'] === $kind && $s['free'] > 0)
@@ -279,7 +336,11 @@ class Agenda
                 continue;
             }
             $times = self::freeTimes($day, $kind);
-            $closed = $day['closed'] === 'tudo' || ($kind === 'servico' ? $day['service']['closed'] : $day['quote']['closed']);
+            $closed = $day['closed'] === 'tudo' || match (self::slot($kind)) {
+                'servico' => $day['service']['closed'],
+                'orcamento' => $day['quote']['closed'],
+                default => false,
+            };
             $out[] = ['date' => $day['date'], 'times' => $times, 'status' => $closed ? 'fechado' : ($times ? 'livre' : 'lotado')];
         }
 

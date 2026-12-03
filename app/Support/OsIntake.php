@@ -71,6 +71,8 @@ class OsIntake
                 'created_by' => $user?->id,
                 'status' => $arrived ? OsStatus::Recebido : OsStatus::Aguardando,
                 'origin' => $origin,
+                // pelo site fica "a confirmar" até o cliente confirmar pelo WhatsApp (proteção contra trote)
+                'confirmed_at' => $origin === 'site' ? null : now(),
                 'service_type' => $d['service_type'] ?? null,
                 'booking_kind' => $d['booking_kind'] ?? null,
                 'scheduled_at' => $d['scheduled_at'] ?? null,

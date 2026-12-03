@@ -1555,6 +1555,22 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                         <Hourglass className="size-4" /> {WAITING_FOR[os.status]}
                     </p>
                 )}
+                {sensitive && os.status === 'aguardando' && os.confirmed === false && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-[3px] border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] dark:border-amber-800 dark:bg-amber-950/40">
+                        <span>
+                            <b>Agendado pelo site, a confirmar.</b> O cliente recebeu um botão para confirmar pelo WhatsApp. Quando a mensagem dele
+                            chegar, toque em <b>Confirmado</b>. Sem confirmação, pode ser trote.
+                        </span>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => router.patch(route('os.confirm', os.id), {}, { preserveScroll: true, onError: showError })}
+                            className="inline-flex h-10 items-center gap-1.5 rounded-[3px] border border-amber-700 bg-white px-3 text-[13px] font-semibold text-amber-900 disabled:opacity-50 md:h-7 dark:bg-zinc-900"
+                        >
+                            <Check className="size-4" /> Confirmado
+                        </button>
+                    </div>
+                )}
                 {sensitive && os.status === 'aguardando' && (
                     <p className="flex flex-wrap items-center gap-2 rounded-[3px] border border-zinc-300 bg-white px-3 py-2 text-[13px] dark:bg-zinc-900">
                         <span>

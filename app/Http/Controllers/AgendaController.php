@@ -70,7 +70,8 @@ class AgendaController extends Controller
             'reason' => $day['reason'],
             'service' => $day['service'],
             'quote' => $day['quote'],
-            'slots' => collect($day['slots'])->where('kind', $data['tipo'])->map(fn ($s) => [
+            'diag' => $day['diag'],
+            'slots' => collect($day['slots'])->where('kind', Agenda::slot($data['tipo']))->map(fn ($s) => [
                 'time' => $s['time'],
                 'free' => $s['free'],
                 'past' => Carbon::parse($day['date'].' '.$s['time'])->lt($now),
@@ -121,6 +122,12 @@ class AgendaController extends Controller
             'service_end' => $time,
             'site_min_days' => ['required', 'integer', 'between:0,30'],
             'site_max_days' => ['required', 'integer', 'between:1,120'],
+            'diag_price' => ['required', 'numeric', 'between:0,9999'],
+            'diag_mode' => ['required', Rule::in(['hora', 'fixo'])],
+            'diag_start' => $time,
+            'diag_end' => $time,
+            'diag_minutes' => ['required', 'integer', Rule::in([30, 45, 60, 90, 120, 180])],
+            'diag_parallel' => ['required', 'integer', 'between:1,10'],
         ], [], [
             'quote_start' => 'início dos orçamentos', 'quote_end' => 'fim dos orçamentos',
             'service_start' => 'primeira chegada', 'service_end' => 'última chegada',
@@ -130,6 +137,9 @@ class AgendaController extends Controller
         $fail = fn (string $field, string $msg) => throw ValidationException::withMessages([$field => $msg]);
         if ($d['quote_end'] <= $d['quote_start']) {
             $fail('quote_end', 'O fim dos orçamentos precisa ser depois do início.');
+        }
+        if ($d['diag_end'] <= $d['diag_start']) {
+            $fail('diag_end', 'O fim dos diagnósticos precisa ser depois do início.');
         }
         if ($d['service_end'] < $d['service_start']) {
             $fail('service_end', 'A última chegada precisa ser depois da primeira.');

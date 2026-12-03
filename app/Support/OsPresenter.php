@@ -78,6 +78,7 @@ class OsPresenter
             'origin' => $os->origin,
             'service_type' => $os->service_type,
             'booking_kind' => \App\Support\Agenda::kindOf($os),
+            'confirmed' => (bool) $os->confirmed_at,
             'status_since' => ($os->status_changed_at ?? $os->updated_at)?->toIso8601String(),
             'inspected' => (bool) $os->inspected_at,
             'work_done' => (bool) $os->work_done_at,

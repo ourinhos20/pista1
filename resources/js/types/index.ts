@@ -115,7 +115,9 @@ export interface OsCard {
     total?: number;
     origin: 'balcao' | 'site' | 'bot';
     service_type: string | null;
-    booking_kind?: 'orcamento' | 'servico';
+    booking_kind?: 'orcamento' | 'diagnostico' | 'servico';
+    /** agendamento do site ainda não confirmado pelo cliente no WhatsApp */
+    confirmed?: boolean;
     status_since: string | null;
     inspected: boolean;
     work_done?: boolean;

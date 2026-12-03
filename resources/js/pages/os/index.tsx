@@ -1,4 +1,4 @@
-import { Block, Field, Grid, OriginTag, OsMobileRow, Placa, Since, Situacao, Tool, selectCls, type Col } from '@/components/erp';
+import { Block, ConfirmTag, Field, Grid, OriginTag, OsMobileRow, Placa, Since, Situacao, Tool, selectCls, type Col } from '@/components/erp';
 import { useOsBulkDelete } from '@/components/os-bulk';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -57,6 +57,7 @@ export default function OsIndex({ orders, filters, today = [] }: { orders: OsCar
                 <span className="flex items-center gap-1.5">
                     <b className="tabular-nums">{r.number}</b>
                     <OriginTag origin={r.origin} />
+                    <ConfirmTag os={r} />
                     {r.online_new && <span className="rounded-[2px] bg-[#d42a2a] px-1 text-[10px] font-bold text-white">NOVO</span>}
                 </span>
             ),

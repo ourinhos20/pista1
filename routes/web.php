@@ -83,6 +83,7 @@ Route::prefix(config('oficina.panel_path'))->group(function () {
             Route::patch('os/{os}', [ServiceOrderController::class, 'update'])->name('os.update');
             Route::post('os/{os}/orcamento', [ServiceOrderController::class, 'saveBudget'])->name('os.budget.save');
             Route::patch('os/{os}/agendamento', [ServiceOrderController::class, 'reschedule'])->name('os.reschedule');
+            Route::patch('os/{os}/confirmar', [ServiceOrderController::class, 'confirm'])->name('os.confirm');
             Route::get('agenda/horarios', [AgendaController::class, 'slots'])->name('agenda.slots');
             Route::post('agenda/fechar', [AgendaController::class, 'close'])->name('agenda.close');
             Route::delete('agenda/fechar', [AgendaController::class, 'reopen'])->name('agenda.reopen');

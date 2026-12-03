@@ -4,7 +4,7 @@
  * Balcão/sócio agendam, fecham e reabrem dias; só o sócio muda as regras.
  */
 import { ask } from '@/components/ask-dialog';
-import { Block, Field, OriginTag, Placa, Situacao, Tool, selectCls } from '@/components/erp';
+import { Block, ConfirmTag, Field, OriginTag, Placa, Situacao, Tool, selectCls } from '@/components/erp';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -23,9 +23,10 @@ type DaySummary = {
     reason: string | null;
     blocked: boolean;
     service: Count;
+    diag: Count;
     quote: Count;
 };
-type Slot = { time: string; kind: 'orcamento' | 'servico'; used: number; free: number };
+type Slot = { time: string; kind: 'orcamento' | 'diagnostico' | 'servico'; used: number; free: number };
 type DayDetail = DaySummary & { slots: Slot[] };
 type Rules = {
     days: number[];
@@ -40,6 +41,12 @@ type Rules = {
     service_end: string;
     site_min_days: number;
     site_max_days: number;
+    diag_price: number;
+    diag_mode: 'fixo' | 'hora';
+    diag_start: string;
+    diag_end: string;
+    diag_minutes: number;
+    diag_parallel: number;
 };
 interface Props {
     month: string;
@@ -134,7 +141,7 @@ export default function AgendaHorarios({ month, days, day, orders, rules, lunch 
                 <Block
                     title="Calendário"
                     bodyClassName="p-2 md:p-2"
-                    actions={<span className="hidden text-[11px] text-zinc-500 sm:inline">S = serviços · O = orçamentos</span>}
+                    actions={<span className="hidden text-[11px] text-zinc-500 sm:inline">S = serviços · D = diagnósticos · O = orçamentos</span>}
                 >
                     <div className="grid grid-cols-7 gap-1">
                         {WEEK.map((w) => (
@@ -178,10 +185,14 @@ export default function AgendaHorarios({ month, days, day, orders, rules, lunch 
                                             {/* celular: só as bolinhas; computador: os números */}
                                             <span className="mt-auto flex gap-1 sm:hidden">
                                                 <i className={cn('size-2 rounded-full', dot(d.service))} />
+                                                <i className={cn('size-2 rounded-full', dot(d.diag))} />
                                                 <i className={cn('size-2 rounded-full', dot(d.quote))} />
                                             </span>
                                             <span className={cn('hidden font-semibold tabular-nums sm:block', level(d.service))}>
                                                 S {countText(d.service)}
+                                            </span>
+                                            <span className={cn('hidden font-semibold tabular-nums sm:block', level(d.diag))}>
+                                                D {countText(d.diag)}
                                             </span>
                                             <span className={cn('hidden font-semibold tabular-nums sm:block', level(d.quote))}>
                                                 O {countText(d.quote)}
@@ -246,6 +257,9 @@ export default function AgendaHorarios({ month, days, day, orders, rules, lunch 
                                     Serviços {day.service.closed ? 'fechado' : `${day.service.used} de ${day.service.cap}`}
                                     {!day.service.closed && day.service.used >= day.service.cap && ' · lotado'}
                                 </span>
+                                <span className={cn('rounded-[3px] border px-2 py-0.5 font-semibold', level(day.diag))}>
+                                    Diagnósticos {day.diag.closed ? 'fechado' : `${day.diag.used} de ${day.diag.cap}`}
+                                </span>
                                 <span className={cn('rounded-[3px] border px-2 py-0.5 font-semibold', level(day.quote))}>
                                     Orçamentos {day.quote.closed ? 'fechado' : `${day.quote.used} de ${day.quote.cap}`}
                                 </span>
@@ -285,6 +299,7 @@ export default function AgendaHorarios({ month, days, day, orders, rules, lunch 
                                                 <span className="truncate font-semibold">{r.os.vehicle?.title || 'Carro'}</span>
                                                 <span className="text-zinc-600">· {r.os.client?.name ?? 'Cliente'}</span>
                                                 <OriginTag origin={r.os.origin} />
+                                                <ConfirmTag os={r.os} />
                                             </span>
                                             <Situacao status={r.os.status} short className="hidden sm:inline-flex" />
                                         </Link>
@@ -316,14 +331,16 @@ export default function AgendaHorarios({ month, days, day, orders, rules, lunch 
     );
 }
 
-function KindTag({ kind }: { kind: 'orcamento' | 'servico' }) {
+function KindTag({ kind }: { kind: 'orcamento' | 'diagnostico' | 'servico' }) {
     return (
         <span
             className={cn(
                 'w-[4.5rem] shrink-0 rounded-[3px] px-1.5 py-0.5 text-center text-[11px] font-semibold',
                 kind === 'servico'
                     ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                    : 'bg-zinc-100 text-zinc-800 ring-1 ring-zinc-300 ring-inset dark:bg-zinc-800 dark:text-zinc-100',
+                    : kind === 'diagnostico'
+                      ? 'bg-zinc-600 text-white dark:bg-zinc-300 dark:text-zinc-900'
+                      : 'bg-zinc-100 text-zinc-800 ring-1 ring-zinc-300 ring-inset dark:bg-zinc-800 dark:text-zinc-100',
             )}
         >
             {BOOKING_KIND[kind]}
@@ -444,6 +461,47 @@ function RulesDialog({ open, onClose, rules }: { open: boolean; onClose: () => v
                             </select>
                         </Field>
                     </div>
+
+                    <fieldset className="grid gap-2">
+                        <legend className="mb-1 text-[11px] font-semibold tracking-wide text-zinc-600 uppercase">
+                            Diagnóstico (cobrado, horários próprios)
+                        </legend>
+                        <div className="grid grid-cols-2 gap-2">
+                            <Field label="Valor (R$)" error={err.diag_price}>
+                                <Input type="number" min={0} step="0.01" value={data.diag_price} onChange={num('diag_price')} />
+                            </Field>
+                            <Field label="Cobrança">
+                                <select
+                                    className={selectCls}
+                                    value={data.diag_mode}
+                                    onChange={(e) => setData('diag_mode', e.target.value as Rules['diag_mode'])}
+                                >
+                                    <option value="fixo">Valor fixo</option>
+                                    <option value="hora">Por hora</option>
+                                </select>
+                            </Field>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            <Field label="Das" error={err.diag_start}>
+                                <Input type="time" value={data.diag_start} onChange={txt('diag_start')} />
+                            </Field>
+                            <Field label="Até" error={err.diag_end}>
+                                <Input type="time" value={data.diag_end} onChange={txt('diag_end')} />
+                            </Field>
+                            <Field label="Cada um leva">
+                                <select className={selectCls} value={data.diag_minutes} onChange={num('diag_minutes')}>
+                                    {[30, 45, 60, 90, 120, 180].map((v) => (
+                                        <option key={v} value={v}>
+                                            {v >= 60 && v % 60 === 0 ? `${v / 60} h` : `${v} min`}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                            <Field label="Ao mesmo tempo">
+                                <Input type="number" min={1} max={10} value={data.diag_parallel} onChange={num('diag_parallel')} />
+                            </Field>
+                        </div>
+                    </fieldset>
 
                     <p className="text-[12px] text-zinc-500">
                         O último orçamento começa a tempo de terminar no horário “Até”. O site e o bot só oferecem horários livres; o balcão pode

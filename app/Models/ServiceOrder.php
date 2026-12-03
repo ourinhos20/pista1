@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 class ServiceOrder extends Model
 {
     protected $fillable = [
-        'client_id', 'vehicle_id', 'mechanic_id', 'created_by', 'status', 'scheduled_at', 'km_in',
+        'client_id', 'vehicle_id', 'mechanic_id', 'created_by', 'status', 'scheduled_at', 'confirmed_at', 'km_in',
         'fuel_level', 'complaint', 'diagnosis', 'notes', 'damages', 'checklist', 'revision', 'discount',
         'down_payment', 'payment_method', 'payment_link', 'booking_kind', 'approved_at', 'delivered_at',
         'approval_name', 'approval_note', 'approval_ip', 'rejected_at',
@@ -50,6 +50,7 @@ class ServiceOrder extends Model
         return [
             'status' => OsStatus::class,
             'scheduled_at' => 'datetime',
+            'confirmed_at' => 'datetime',
             'approved_at' => 'datetime',
             'rejected_at' => 'datetime',
             'delivered_at' => 'datetime',

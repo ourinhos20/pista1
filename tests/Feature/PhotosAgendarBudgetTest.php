@@ -91,7 +91,6 @@ class PhotosAgendarBudgetTest extends TestCase
             'name' => 'Cliente do Site', 'phone' => '(11) 95555-1234', 'plate' => 'abc-9z99', 'vehicle' => 'VW Gol', 'year' => '2015',
             'service_type' => 'defeito', 'complaint' => 'Barulho na suspensão', 'consent' => '1',
             'booking_kind' => 'orcamento', 'preferred_at' => $dia['date'].' '.$dia['times'][0],
-            'photos' => [UploadedFile::fake()->image('roda.jpg', 2000, 1500)],
         ])->assertRedirect(route('agendar.ok'));
 
         $os = ServiceOrder::whereHas('client', fn ($c) => $c->where('name', 'Cliente do Site'))->first();
@@ -102,8 +101,7 @@ class PhotosAgendarBudgetTest extends TestCase
         $this->assertSame('11955551234', $os->client->phone);
         $this->assertSame('ABC9Z99', $os->vehicle->plate);
         $this->assertSame('2015', (string) $os->vehicle->year);
-        $this->assertCount(1, $os->attachments);
-        $this->assertFalse((bool) $os->attachments->first()->show_to_client);
+        $this->assertNull($os->confirmed_at, 'pelo site fica a confirmar');
 
         // aparece como novo para o balcão até alguém abrir a OS
         $novos = ServiceOrder::whereIn('origin', ['site', 'bot'])->whereNull('online_seen_at')->where('status', OsStatus::Aguardando)->count();

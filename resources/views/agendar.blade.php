@@ -10,7 +10,13 @@
             @if (session('reservado'))
                 <p class="mt-3 inline-block rounded-md bg-zinc-100 px-4 py-2 text-lg font-bold">{{ session('reservado') }}</p>
             @endif
-            <p class="mt-2 text-zinc-600">Vamos confirmar pelo WhatsApp em breve.</p>
+            @if (session('confirmar'))
+                <p class="mt-4 font-semibold">Falta só um passo: confirme pelo WhatsApp para garantir seu horário.</p>
+                <a href="{{ session('confirmar') }}" target="_blank" rel="noopener noreferrer" class="mt-3 inline-flex h-14 items-center gap-2 rounded-md bg-[#16a34a] px-6 text-lg font-bold text-white">Confirmar pelo WhatsApp</a>
+            @endif
+            @unless (session('confirmar'))
+                <p class="mt-2 text-zinc-600">Vamos confirmar pelo WhatsApp em breve.</p>
+            @endunless
             <a href="{{ route('site') }}" class="mt-6 inline-flex h-12 items-center rounded-md bg-ink px-6 font-semibold text-white">Voltar ao site</a>
         </div>
     @else
@@ -28,7 +34,7 @@
             </div>
         @endif
 
-        <form id="agendar" method="POST" action="{{ route('agendar.submit') }}" enctype="multipart/form-data" class="mt-6 grid gap-5 rounded-lg border border-zinc-200 bg-white p-5 shadow-sm md:p-7">
+        <form id="agendar" method="POST" action="{{ route('agendar.submit') }}" class="mt-6 grid gap-5 rounded-lg border border-zinc-200 bg-white p-5 shadow-sm md:p-7">
             @csrf
             <input type="hidden" name="_t" value="{{ $stamp }}">
             {{-- campo invisível: só robôs preenchem --}}
@@ -85,33 +91,21 @@
                 </label>
             </div>
 
-            @if (! empty($types))
-                <fieldset class="grid gap-1.5">
-                    <legend class="mb-1.5 text-sm font-semibold">Tipo de serviço</legend>
-                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                        @foreach ($types as $key => $label)
-                            <label class="flex h-12 cursor-pointer items-center justify-center rounded-md border border-zinc-300 px-2 text-center text-sm font-semibold has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
-                                <input type="radio" name="service_type" value="{{ $key }}" class="sr-only" @checked(old('service_type', 'defeito') === $key)>
-                                {{ $label }}
-                            </label>
-                        @endforeach
-                    </div>
-                </fieldset>
-            @endif
 
-            <label class="grid gap-1.5">
-                <span class="text-sm font-semibold">Descreva o problema ou o serviço *</span>
-                <textarea name="complaint" required rows="5" maxlength="3000" class="rounded-md border border-zinc-300 px-3 py-2.5 text-base focus:border-brand-dark focus:ring-2 focus:ring-brand/20 focus:outline-none">{{ old('complaint') }}</textarea>
-            </label>
 
             {{-- Agenda: o cliente escolhe o tipo, o dia e um horário livre --}}
             <fieldset class="grid gap-1.5">
                 <legend class="mb-1.5 text-sm font-semibold">O que você precisa? *</legend>
-                <div class="grid gap-2 sm:grid-cols-2">
+                <div class="grid gap-2 sm:grid-cols-3">
                     <label class="flex cursor-pointer flex-col rounded-md border border-zinc-300 px-4 py-3 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
                         <input type="radio" name="booking_kind" value="orcamento" class="sr-only" @checked(old('booking_kind', 'orcamento') === 'orcamento')>
-                        <span class="font-bold">Orçamento / avaliação</span>
-                        <span class="text-sm opacity-80">Olhamos o carro e passamos o valor (cerca de 30 min).</span>
+                        <span class="font-bold">Orçamento</span>
+                        <span class="text-sm opacity-80">Você já sabe o que precisa e quer saber o valor (cerca de 30 min).</span>
+                    </label>
+                    <label class="flex cursor-pointer flex-col rounded-md border border-zinc-300 px-4 py-3 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
+                        <input type="radio" name="booking_kind" value="diagnostico" class="sr-only" @checked(old('booking_kind') === 'diagnostico')>
+                        <span class="font-bold">Diagnóstico</span>
+                        <span class="text-sm opacity-80">Para achar um defeito: scanner e testes, em até 1 hora.@if (! empty($diagLabel)) <b class="block">{{ $diagLabel }}</b>@else Serviço cobrado.@endif</span>
                     </label>
                     <label class="flex cursor-pointer flex-col rounded-md border border-zinc-300 px-4 py-3 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
                         <input type="radio" name="booking_kind" value="servico" class="sr-only" @checked(old('booking_kind') === 'servico')>
@@ -134,9 +128,8 @@
             <script type="application/json" id="agenda-livre" nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">@json($agenda ?? [])</script>
 
             <label class="grid gap-1.5">
-                <span class="text-sm font-semibold">Fotos</span>
-                <input id="fotos" type="file" name="photos[]" accept="image/*" multiple class="block w-full text-sm file:mr-3 file:h-11 file:rounded-md file:border-0 file:bg-zinc-900 file:px-4 file:font-semibold file:text-white">
-                <span id="fotos-info" class="text-xs text-zinc-500">Até 4 fotos.</span>
+                <span class="text-sm font-semibold">Descreva o problema ou o serviço *</span>
+                <textarea name="complaint" required rows="5" maxlength="3000" class="rounded-md border border-zinc-300 px-3 py-2.5 text-base focus:border-brand-dark focus:ring-2 focus:ring-brand/20 focus:outline-none">{{ old('complaint') }}</textarea>
             </label>
 
             <label class="flex items-start gap-3 text-sm text-zinc-700">
@@ -147,37 +140,10 @@
             <button id="enviar" type="submit" class="h-14 rounded-md bg-brand-dark text-base font-bold text-white hover:bg-brand disabled:opacity-60">Enviar pedido</button>
         </form>
 
-        {{-- Reduz as fotos no próprio celular antes de enviar (envio mais rápido, gasta menos internet) --}}
         <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">
             (() => {
-                const input = document.getElementById('fotos');
-                const info = document.getElementById('fotos-info');
                 const form = document.getElementById('agendar');
                 const btn = document.getElementById('enviar');
-                const shrink = (file) => new Promise((resolve) => {
-                    if (!file.type.startsWith('image/')) return resolve(file);
-                    const img = new Image();
-                    img.onload = () => {
-                        const s = Math.min(1, 1600 / Math.max(img.width, img.height));
-                        const c = document.createElement('canvas');
-                        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-                        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-                        c.toBlob((b) => resolve(b ? new File([b], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file), 'image/jpeg', 0.85);
-                        URL.revokeObjectURL(img.src);
-                    };
-                    img.onerror = () => resolve(file);
-                    img.src = URL.createObjectURL(file);
-                });
-                input.addEventListener('change', async () => {
-                    let files = [...input.files].slice(0, 4);
-                    btn.disabled = true; info.textContent = 'Preparando fotos…';
-                    try {
-                        const out = await Promise.all(files.map(shrink));
-                        const dt = new DataTransfer(); out.forEach((f) => dt.items.add(f)); input.files = dt.files;
-                        info.textContent = out.length + (out.length === 1 ? ' foto pronta' : ' fotos prontas') + ' para envio.';
-                    } catch (e) { info.textContent = files.length + ' foto(s) selecionada(s).'; }
-                    btn.disabled = false;
-                });
                 // agenda: dias e horários livres vindos do sistema
                 const agenda = JSON.parse(document.getElementById('agenda-livre').textContent || '{}');
                 const dias = document.getElementById('dias');

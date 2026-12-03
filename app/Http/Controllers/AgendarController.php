@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OsStatus;
 use App\Models\ServiceOrder;
 use App\Support\Agenda;
-use App\Support\ImageStore;
 use App\Support\OsIntake;
 use App\Support\Plate;
 use Illuminate\Contracts\View\View;
@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -32,7 +33,8 @@ class AgendarController extends Controller
             // marca de tempo cifrada: formulário enviado rápido demais = robô
             'stamp' => Crypt::encryptString((string) now()->timestamp),
             // dias e horários livres (o cliente só escolhe o que cabe na agenda)
-            'agenda' => ['orcamento' => Agenda::siteDays('orcamento'), 'servico' => Agenda::siteDays('servico')],
+            'agenda' => ['orcamento' => Agenda::siteDays('orcamento'), 'diagnostico' => Agenda::siteDays('diagnostico'), 'servico' => Agenda::siteDays('servico')],
+            'diagLabel' => Agenda::diagLabel(),
         ]);
     }
 
@@ -56,22 +58,34 @@ class AgendarController extends Controller
             'complaint' => ['required', 'string', 'min:5', 'max:3000'],
             'booking_kind' => ['required', Rule::in(array_keys(Agenda::KINDS))],
             'preferred_at' => ['required', 'date'],
-            'photos' => ['nullable', 'array', 'max:4'],
-            'photos.*' => ['file', 'image', 'max:15360'],
             'consent' => ['accepted'],
         ], [
             'complaint.required' => 'Conte o que está acontecendo ou qual serviço deseja.',
             'phone.min' => 'Informe o WhatsApp com DDD.',
-            'booking_kind.required' => 'Escolha se é orçamento ou serviço.',
+            'booking_kind.required' => 'Escolha orçamento, diagnóstico ou serviço.',
             'preferred_at.required' => 'Escolha o dia e o horário.',
-            'photos.max' => 'Envie no máximo 4 fotos.',
-            'photos.*.image' => 'Envie apenas fotos (JPG ou PNG).',
             'consent.accepted' => 'Precisamos da sua autorização para entrar em contato.',
         ], ['name' => 'nome', 'phone' => 'WhatsApp', 'complaint' => 'descrição']);
 
-        $digits = Plate::digits($data['phone']);
-        if (! $digits || strlen($digits) < 10) {
-            throw ValidationException::withMessages(['phone' => 'Informe o WhatsApp com DDD.']);
+        // celular com DDD (11 dígitos começando com 9 depois do DDD); aceita com 55 na frente
+        $digits = Plate::digits($data['phone']) ?? '';
+        if (strlen($digits) === 13 && str_starts_with($digits, '55')) {
+            $digits = substr($digits, 2);
+        }
+        if (strlen($digits) !== 11 || $digits[2] !== '9') {
+            throw ValidationException::withMessages(['phone' => 'Informe o celular (WhatsApp) com DDD, ex.: (11) 91234-5678.']);
+        }
+
+        // proteção contra trote: o mesmo celular só segura 1 horário em aberto
+        $open = ServiceOrder::where('status', OsStatus::Aguardando)->where('scheduled_at', '>=', now())
+            ->whereHas('client', fn ($c) => $c->where('phone', 'like', '%'.substr($digits, -8)))->orderBy('scheduled_at')->first();
+        if ($open) {
+            throw ValidationException::withMessages(['phone' => 'Este WhatsApp já tem um horário marcado para '.$open->scheduled_at->format('d/m \\à\\s H:i').'. Para mudar, fale com a gente no WhatsApp.']);
+        }
+        // e o mesmo aparelho/internet não marca vários horários no dia
+        $key = 'agendar-dia:'.$request->ip();
+        if (RateLimiter::tooManyAttempts($key, 3)) {
+            throw ValidationException::withMessages(['phone' => 'Muitos agendamentos feitos daqui hoje. Fale com a gente no WhatsApp.']);
         }
 
         $at = Carbon::parse($data['preferred_at']);
@@ -81,7 +95,7 @@ class AgendarController extends Controller
                 throw ValidationException::withMessages(['preferred_at' => $problem.' Escolha outro horário.']);
             }
 
-            return OsIntake::create([
+            $os = OsIntake::create([
                 'name' => $data['name'],
                 'phone' => $digits,
                 'plate' => $data['plate'] ?? null,
@@ -89,20 +103,36 @@ class AgendarController extends Controller
                 'vehicle_year' => $data['year'] ?? null,
                 'vehicle_brand' => $data['brand'] ?? null,
                 'vehicle_color' => $data['color'] ?? null,
-                'service_type' => $data['service_type'] ?? null,
+                // diagnóstico é para achar defeito
+                // diagnóstico é defeito; nos outros o balcão define o tipo (sem tipo, o mecânico vê as duas fichas)
+                'service_type' => $data['booking_kind'] === 'diagnostico' ? 'defeito' : ($data['service_type'] ?? null),
                 'complaint' => $data['complaint'],
                 'booking_kind' => $data['booking_kind'],
                 'scheduled_at' => $at,
             ], 'site');
-        });
 
-        foreach ($request->file('photos', []) as $file) {
-            $os->attachments()->create([...ImageStore::store($file), 'caption' => 'Foto enviada pelo cliente', 'show_to_client' => false]);
-        }
+            // diagnóstico cobrado: a OS já nasce com o item (por hora: o balcão ajusta as horas no fim)
+            $r = Agenda::rules();
+            if ($data['booking_kind'] === 'diagnostico' && (float) $r['diag_price'] > 0) {
+                $os->items()->create([
+                    'type' => 'servico',
+                    'description' => $r['diag_mode'] === 'hora' ? 'Diagnóstico (hora)' : 'Taxa de diagnóstico',
+                    'quantity' => 1,
+                    'unit_price' => (float) $r['diag_price'],
+                ]);
+            }
+
+            return $os;
+        });
+        RateLimiter::hit($key, 86400);
 
         $dia = mb_strtolower(Agenda::WEEKDAYS[$at->isoWeekday()]);
+        $quando = Agenda::KINDS[$data['booking_kind']]." · {$dia}, {$at->format('d/m')} às {$at->format('H:i')}";
+        // o cliente confirma pelo WhatsApp: só número de verdade consegue mandar a mensagem
+        $msg = "Olá! Confirmo meu agendamento nº {$os->number()} na Pista 1: {$quando}. Nome: {$data['name']}.";
+        $confirm = 'https://wa.me/'.preg_replace('/\D/', '', (string) config('oficina.whatsapp')).'?text='.rawurlencode($msg);
 
-        return to_route('agendar.ok')->with('reservado', Agenda::KINDS[$data['booking_kind']]." · {$dia}, {$at->format('d/m')} às {$at->format('H:i')}");
+        return to_route('agendar.ok')->with('reservado', $quando)->with('confirmar', $confirm);
     }
 
     public function thanks(): View

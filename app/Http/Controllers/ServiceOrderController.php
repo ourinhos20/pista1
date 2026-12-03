@@ -150,6 +150,17 @@ class ServiceOrderController extends Controller
         return to_route('os.show', $os)->with('success', "OS {$os->number()} aberta.");
     }
 
+    /** Agendamento do site confirmado (o cliente mandou a confirmação no WhatsApp). */
+    public function confirm(Request $request, ServiceOrder $os): RedirectResponse
+    {
+        if (! $os->confirmed_at) {
+            $os->update(['confirmed_at' => now()]);
+            $os->logEvent($request->user(), 'Agendamento confirmado pelo cliente (WhatsApp)');
+        }
+
+        return back()->with('success', 'Agendamento confirmado.');
+    }
+
     /** Remarcar o agendamento (balcão/master). Horário cheio ou fora da agenda só como encaixe. */
     public function reschedule(Request $request, ServiceOrder $os): RedirectResponse
     {

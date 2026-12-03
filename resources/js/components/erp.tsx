@@ -884,6 +884,19 @@ export function OriginTag({ origin }: { origin: string }) {
     );
 }
 
+/** Agendamento do site que o cliente ainda não confirmou pelo WhatsApp (proteção contra trote). */
+export function ConfirmTag({ os }: { os: Pick<OsCard, 'status' | 'confirmed'> }) {
+    if (os.status !== 'aguardando' || os.confirmed !== false) return null;
+    return (
+        <span
+            className="rounded-[5px] bg-amber-50 px-1.5 py-px text-[10px] font-extrabold tracking-wide text-amber-900 uppercase ring-1 ring-amber-300 ring-inset"
+            title="O cliente ainda não confirmou pelo WhatsApp"
+        >
+            a confirmar
+        </span>
+    );
+}
+
 /** Placa em fonte mono, com a faixa azul do padrão Mercosul. */
 export function Placa({ value, big = false }: { value?: string | null; big?: boolean }) {
     const v = value && /^[A-Z]{3}\d{4}$/.test(value) ? `${value.slice(0, 3)}-${value.slice(3)}` : value;
@@ -912,6 +925,7 @@ export function OsMobileRow({ os, when }: { os: OsCard; when?: ReactNode }) {
                 {os.vehicle?.plate ? <Placa value={os.vehicle.plate} /> : <span className="text-[12px] font-semibold text-zinc-500">sem placa</span>}
                 <b className="text-[12px] text-zinc-600 tabular-nums">{os.number}</b>
                 <OriginTag origin={os.origin} />
+                <ConfirmTag os={os} />
                 {os.online_new && <span className="rounded-[5px] bg-[#d42a2a] px-1.5 py-px text-[10px] font-extrabold text-white">NOVO</span>}
             </span>
             <span className="justify-self-end">

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useEffect, useRef, useState } from 'react';
 
-export type BookingKind = 'orcamento' | 'servico';
+export type BookingKind = 'orcamento' | 'diagnostico' | 'servico';
 export type AgendaChoice = { scheduled_at: string; booking_kind: BookingKind; encaixe: boolean };
 
 type Slot = { time: string; free: number; past: boolean };
@@ -18,11 +18,13 @@ type DayInfo = {
     reason: string | null;
     service: { used: number; cap: number; closed: boolean };
     quote: { used: number; cap: number; closed: boolean };
+    diag: { used: number; cap: number; closed: boolean };
     slots: Slot[];
 };
 
 const KINDS: { value: BookingKind; label: string; hint: string }[] = [
     { value: 'orcamento', label: 'Orçamento', hint: 'rápido' },
+    { value: 'diagnostico', label: 'Diagnóstico', hint: '1 hora' },
     { value: 'servico', label: 'Serviço', hint: 'o carro fica' },
 ];
 
@@ -113,7 +115,9 @@ export function AgendaPicker({
         }
     };
 
-    const closedForKind = info && (info.closed === 'tudo' || (kind === 'servico' ? info.service.closed : info.quote.closed));
+    const closedForKind =
+        info &&
+        (info.closed === 'tudo' || (kind === 'servico' ? info.service.closed : kind === 'diagnostico' ? info.diag.closed : info.quote.closed));
     const level = (used: number, cap: number, closed: boolean) =>
         closed ? 'text-zinc-500' : used >= cap ? 'text-[#b51f1f]' : used / Math.max(cap, 1) >= 0.7 ? 'text-amber-700' : 'text-green-700';
 
@@ -121,7 +125,7 @@ export function AgendaPicker({
         <div className="grid gap-2.5">
             <div className="grid gap-2.5 sm:grid-cols-[auto_minmax(0,12rem)]">
                 <Field label="Tipo de agendamento" group>
-                    <div className="grid grid-cols-2 overflow-hidden rounded-[3px] border border-[#b9bec6]">
+                    <div className="grid grid-cols-3 overflow-hidden rounded-[3px] border border-[#b9bec6]">
                         {KINDS.map((k) => (
                             <button
                                 key={k.value}
@@ -167,6 +171,9 @@ export function AgendaPicker({
                                 <>
                                     <span className={level(info.service.used, info.service.cap, info.service.closed)}>
                                         Serviços: {info.service.closed ? 'fechado' : `${info.service.used} de ${info.service.cap}`}
+                                    </span>
+                                    <span className={level(info.diag.used, info.diag.cap, info.diag.closed)}>
+                                        Diagnósticos: {info.diag.closed ? 'fechado' : `${info.diag.used} de ${info.diag.cap}`}
                                     </span>
                                     <span className={level(info.quote.used, info.quote.cap, info.quote.closed)}>
                                         Orçamentos: {info.quote.closed ? 'fechado' : `${info.quote.used} de ${info.quote.cap}`}
