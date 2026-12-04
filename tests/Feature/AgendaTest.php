@@ -147,7 +147,7 @@ class AgendaTest extends TestCase
         $this->assertNotNull(Agenda::check(Carbon::parse("{$this->quarta} 08:30"), 'diagnostico'), 'só de hora em hora');
 
         // a tela final traz o botão para confirmar pelo WhatsApp com o número da OS
-        $this->get(route('agendar.ok'))->assertSee('Confirmar pelo WhatsApp')->assertSee('wa.me/5511960291342', false);
+        $this->get(route('agendar.ok'))->assertSee('Confirmar pelo WhatsApp')->assertSee('wa.me/5511944696014', false);
 
         // o balcão marca como confirmado
         $this->actingAs($this->balcao)->get($this->p("/os/{$os->id}"))->assertInertia(fn (Assert $page) => $page->where('os.confirmed', false));
