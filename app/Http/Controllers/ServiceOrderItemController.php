@@ -34,6 +34,10 @@ class ServiceOrderItemController extends Controller
         $data = $request->validate($this->rules($user->canSeeSensitive()), [
             'description.required' => 'Descreva a peça ou o serviço.',
         ]);
+        // valor em branco = ainda sem preço (o balcão completa no orçamento); o banco não aceita vazio
+        if (array_key_exists('unit_price', $data)) {
+            $data['unit_price'] = (float) ($data['unit_price'] ?? 0);
+        }
         $extra = in_array($os->status, [OsStatus::Pagamento, OsStatus::Pecas, OsStatus::Execucao, OsStatus::Pronto], true);
         $os->items()->create([...$data, 'extra' => $extra]);
 
@@ -47,7 +51,9 @@ class ServiceOrderItemController extends Controller
     public function update(Request $request, ServiceOrder $os, ServiceOrderItem $item): RedirectResponse
     {
         abort_unless($item->service_order_id === $os->id, 404);
-        $item->update($request->validate($this->rules(true)));
+        $data = $request->validate($this->rules(true));
+        $data['unit_price'] = (float) ($data['unit_price'] ?? 0);
+        $item->update($data);
 
         return back()->with('success', 'Item atualizado.');
     }

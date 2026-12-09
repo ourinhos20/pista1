@@ -230,8 +230,8 @@ function Vistoria({ os, canEdit, onDone }: { os: OsFull; canEdit: boolean; onDon
                     type="submit"
                     disabled={processing}
                     className={cn(
-                        'h-12 items-center gap-2 rounded-[3px] bg-[#d42a2a] px-5 text-[15px] font-semibold text-white disabled:opacity-60 md:inline-flex md:h-9 md:text-[13px]',
-                        os.inspected_at ? 'inline-flex' : 'hidden',
+                        'inline-flex h-12 items-center justify-center gap-2 rounded-[3px] bg-[#d42a2a] px-5 text-[15px] font-semibold text-white disabled:opacity-60 md:h-9 md:text-[13px]',
+                        !os.inspected_at && 'w-full md:w-auto',
                     )}
                 >
                     <ClipboardCheck className="size-5 md:size-4" /> {os.inspected_at ? 'Gravar alterações' : 'Concluir vistoria'}
@@ -392,7 +392,7 @@ function NextStep({
                 type="button"
                 onClick={onClick}
                 disabled={disabled}
-                className="inline-flex h-12 items-center gap-2 rounded-[3px] bg-[#d42a2a] px-5 text-[15px] font-semibold text-white disabled:opacity-60 md:h-9 md:text-[13px]"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[3px] bg-[#d42a2a] px-5 text-[15px] font-semibold text-white disabled:opacity-60 md:h-9 md:w-auto md:text-[13px]"
             >
                 <ArrowRight className="size-4" /> {label}
             </button>
@@ -1304,13 +1304,11 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     /** Ação principal da etapa (botão vermelho). Algumas abrem um passo antes de mudar. */
     const primary = (() => {
         if (os.status === 'aguardando' && sensitive) return { label: 'Cliente chegou', run: () => setCadastro('checkin') };
+        // Concluir vistoria/checklist/diagnóstico fica SÓ no fim da aba (decisão do dono): quem preenche
+        // precisa descer a página e ver tudo antes de concluir. Por isso, na própria aba, não há botão em cima nem fixo no rodapé.
         if (os.status === 'diagnostico' && !os.inspected_at)
-            // já na aba da vistoria: o botão grava a vistoria preenchida (antes mandava "fazer" o que já estava na tela)
             return tab === 'vistoria'
-                ? {
-                      label: 'Concluir vistoria',
-                      run: () => (document.getElementById('form-vistoria') as HTMLFormElement | null)?.requestSubmit(),
-                  }
+                ? null
                 : {
                       label: 'Fazer vistoria de entrada',
                       run: () => {
@@ -1319,11 +1317,8 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                       },
                   };
         // diagnóstico/checklist ainda aberto: concluir antes de enviar
-        if (os.status === 'diagnostico' && !os.work_done_at) {
-            // já na aba do diagnóstico/checklist: o botão conclui e segue (no celular é o único botão, no rodapé)
-            const onWorkTab = tab === 'revisao' || tab === 'diag';
-            return onWorkTab ? { label: `${workLabel} e seguir para peças`, run: concludeWork } : { label: workLabel, run: () => goTab(workTab) };
-        }
+        if (os.status === 'diagnostico' && !os.work_done_at)
+            return tab === 'revisao' || tab === 'diag' ? null : { label: workLabel.replace('Concluir', 'Fazer'), run: () => goTab(workTab) };
         if (os.status === 'orcamento' && sensitive && (active.length === 0 || pendingPrice))
             return {
                 label: 'Lançar valores',
@@ -1872,7 +1867,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                         onClick={concludeWork}
                                         disabled={busy}
                                         label={`${workLabel} e seguir para peças`}
-                                        className="hidden md:flex lg:col-span-2"
+                                        className="lg:col-span-2"
                                     />
                                 )}
                             </div>
@@ -1909,12 +1904,7 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                     </Field>
                                 )}
                                 {!os.work_done_at && canInspect && (
-                                    <NextStep
-                                        onClick={concludeWork}
-                                        disabled={busy}
-                                        label={`${workLabel} e seguir para peças`}
-                                        className="hidden md:flex"
-                                    />
+                                    <NextStep onClick={concludeWork} disabled={busy} label={`${workLabel} e seguir para peças`} />
                                 )}
                             </div>
                         )}

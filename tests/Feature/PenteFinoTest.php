@@ -201,6 +201,21 @@ class PenteFinoTest extends TestCase
         $this->assertNotNull($semValor->fresh());
     }
 
+    public function test_balcao_inclui_peca_sem_valor_sem_erro(): void
+    {
+        // em 01/12 deu erro 500 no servidor: o campo de valor começa vazio e o banco não aceita vazio
+        $this->os->forceFill(['status' => OsStatus::Orcamento])->save();
+        $this->actingAs($this->balcao)->post($this->p("/os/{$this->os->id}/itens"), ['type' => 'peca', 'description' => 'Sem preço ainda', 'quantity' => 1, 'unit_price' => ''])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $item = $this->os->items()->where('description', 'Sem preço ainda')->firstOrFail();
+        $this->assertEquals(0, $item->unit_price);
+
+        // apagar o valor de um item já orçado também não quebra
+        $this->actingAs($this->balcao)->put($this->p("/os/{$this->os->id}/itens/{$item->id}"), ['type' => 'peca', 'description' => 'Sem preço ainda', 'quantity' => 2, 'unit_price' => ''])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertEquals(2, $item->fresh()->quantity);
+    }
+
     public function test_link_do_cliente_nao_remarca_o_que_ele_desmarcou_depois_de_um_aviso(): void
     {
         $this->os->items()->update(['unit_price' => 100, 'approval' => null]);

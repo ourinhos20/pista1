@@ -96,14 +96,14 @@ Publicação: `deploy/empacotar.ps1` gera o zip; passo a passo em `deploy/PUBLIC
 - **Nada de texto óbvio** na tela (pedido repetido do dono): botões só com o nome, sem legendinha do tipo "horário rápido", "o carro fica", "cobrado" ou preço; sem frase explicando o que o botão faz.
 - Cores: preto `#0f1012`, branco e cinza, vermelho `#d42a2a` só para ações e alertas. Fonte Inter.
 - **Modo claro é o padrão** (`resources/js/hooks/use-appearance.tsx`, chave `pista1-aparencia`). Escuro só se a pessoa escolher em Minha conta › Aparência.
-- No celular do mecânico: botões grandes, ação principal no rodapé.
+- No celular do mecânico: botões grandes, ação principal no rodapé (menos os botões de concluir, que ficam no fim da aba).
 - Navegação: computador = barra de menus no topo; **tablet** (768–1023 px) = botão **Menu** no topo que abre a lista completa; **celular** = barra no rodapé (Ordens, Agenda, Clientes, Mais).
 - **Sequência** na OS (recebido/diagnóstico, para todos os perfis): 1 Vistoria → 2 Diagnóstico/Checklist ("Concluir" grava `work_done_at`) → 3 Peças → 4 Fotos (opcional). Abas seguintes ficam apagadas e bloqueadas; o envio ao balcão exige vistoria e etapa 2 concluídas.
   - Quando a etapa muda (Cliente chegou, Iniciar atendimento, vistoria/diagnóstico concluídos), a tela da OS **abre sozinha a aba da etapa nova** (antes ficava parada numa aba bloqueada).
   - Quem está esperando outra pessoa (mecânico esperando o balcão; balcão esperando o mecânico ou o cliente aprovar) vê a OS **se atualizar sozinha a cada 20 s** (`usePoll` em `os/show.tsx`).
   - No celular, as peças e serviços do orçamento aparecem em **cartões** com Qtd e Valor unitário grandes (a tabela fica só no computador), e o "Incluir" também tem o valor.
   - **Campos de valor** começam vazios ("0,00" apagadinho) e **selecionam tudo ao tocar** (`selectOnFocus` em `os/show.tsx`): digitar substitui em vez de emendar.
-  - Na aba da vistoria, o botão principal (rodapé do celular) é **"Concluir vistoria"** e grava o formulário (`#form-vistoria`); o botão repetido dentro do formulário fica só no computador.
+  - **Concluir vistoria / checklist / diagnóstico fica só no fim da aba** (decisão do dono: a pessoa tem que descer e ver tudo antes de concluir). Na própria aba não há botão em cima (barra de ferramentas) nem fixo no rodapé do celular; fora dela, o botão de cima só leva até a aba ("Fazer vistoria de entrada", "Fazer checklist").
   - **Nova OS:** sair com dados digitados (barra de baixo, menu, tecla F) pede confirmação antes de perder o que foi preenchido.
   - **Datas no navegador:** "hoje" é sempre `todayIso()` de `resources/js/lib/finance.ts` (horário daqui). Nunca `new Date().toISOString()`: é o horário de Londres e, depois das 21h, vira o dia seguinte (conta de hoje aparecia como vencida).
   - **Parcelado** (lançamentos e compras): ao escolher 2x ou mais, o 1º vencimento vem para o mês seguinte e aparece o resumo da 1ª e da última parcela (`addMonths` em `lib/finance.ts`).
