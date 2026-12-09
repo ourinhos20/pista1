@@ -897,6 +897,18 @@ export function ConfirmTag({ os }: { os: Pick<OsCard, 'status' | 'confirmed'> })
     );
 }
 
+/** Carro que foi embora depois de aprovar e volta para o serviço neste horário (ocupa uma vaga de serviço). */
+export function VoltaTag() {
+    return (
+        <span
+            className="rounded-[5px] bg-sky-50 px-1.5 py-px text-[10px] font-extrabold tracking-wide text-sky-900 uppercase ring-1 ring-sky-300 ring-inset dark:bg-sky-950 dark:text-sky-200 dark:ring-sky-800"
+            title="O cliente aprovou o orçamento, levou o carro e volta para o serviço"
+        >
+            volta
+        </span>
+    );
+}
+
 /** Placa em fonte mono, com a faixa azul do padrão Mercosul. */
 export function Placa({ value, big = false }: { value?: string | null; big?: boolean }) {
     const v = value && /^[A-Z]{3}\d{4}$/.test(value) ? `${value.slice(0, 3)}-${value.slice(3)}` : value;

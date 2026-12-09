@@ -100,12 +100,12 @@
                     <label class="flex cursor-pointer flex-col rounded-md border border-zinc-300 px-4 py-3 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
                         <input type="radio" name="booking_kind" value="orcamento" class="sr-only" @checked(old('booking_kind', 'orcamento') === 'orcamento')>
                         <span class="font-bold">Orçamento</span>
-                        <span class="text-sm opacity-80">Você já sabe o que precisa e quer saber o valor (cerca de 30 min).</span>
+                        <span class="text-sm opacity-80">Você já sabe o que precisa e quer saber o valor.</span>
                     </label>
                     <label class="flex cursor-pointer flex-col rounded-md border border-zinc-300 px-4 py-3 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
                         <input type="radio" name="booking_kind" value="diagnostico" class="sr-only" @checked(old('booking_kind') === 'diagnostico')>
                         <span class="font-bold">Diagnóstico</span>
-                        <span class="text-sm opacity-80">Para achar um defeito: scanner e testes, em até 1 hora.@if (! empty($diagLabel)) <b class="block">{{ $diagLabel }}</b>@else Serviço cobrado.@endif</span>
+                        <span class="text-sm opacity-80">Para achar um defeito: scanner e testes.</span>
                     </label>
                     <label class="flex cursor-pointer flex-col rounded-md border border-zinc-300 px-4 py-3 has-[:checked]:border-zinc-900 has-[:checked]:bg-zinc-900 has-[:checked]:text-white">
                         <input type="radio" name="booking_kind" value="servico" class="sr-only" @checked(old('booking_kind') === 'servico')>

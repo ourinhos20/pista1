@@ -72,6 +72,7 @@ class OsPresenter
             'number' => $os->number(),
             'status' => $os->status->value,
             'scheduled_at' => $os->scheduled_at?->toIso8601String(),
+            'return_at' => $os->return_at?->toIso8601String(),
             'created_at' => $os->created_at?->toIso8601String(),
             'complaint' => $os->complaint,
             'km_in' => $os->km_in,
@@ -93,6 +94,17 @@ class OsPresenter
         }
 
         return $data;
+    }
+
+    /**
+     * Cartão para as listas da agenda (agenda do dia e "Agendados para hoje"): diz em que horário a OS ocupa o dia
+     * e se é a volta do carro para o serviço (ocupa uma vaga de serviço) ou o agendamento da chegada.
+     */
+    public static function agendaCard(ServiceOrder $os, User $user, bool $volta): array
+    {
+        $at = $volta ? $os->return_at : $os->scheduled_at;
+
+        return [...self::card($os, $user), 'volta' => $volta, 'agenda_at' => $at?->toIso8601String()];
     }
 
     public static function full(ServiceOrder $os, User $user): array

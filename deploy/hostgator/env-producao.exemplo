@@ -63,7 +63,7 @@ OFICINA_WHATSAPP=5511944696014
 OFICINA_INSTAGRAM=@mecanicapista1
 OFICINA_ENDERECO="<Rua, número - bairro>"
 OFICINA_CIDADE="São Paulo - SP"
-OFICINA_HORARIO="Segunda a sexta, 8h às 18h · Sábado, 8h às 12h"
+OFICINA_HORARIO="Segunda a sexta, 8h às 18h · Fechado sábados, domingos e feriados"
 OFICINA_CNPJ=
 
 VITE_APP_NAME="${APP_NAME}"

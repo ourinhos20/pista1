@@ -6,9 +6,14 @@ return [
     'phone' => env('OFICINA_TELEFONE', '(11) 94469-6014'),
     'whatsapp' => env('OFICINA_WHATSAPP', '5511944696014'), // só dígitos, com 55 + DDD
     'instagram' => env('OFICINA_INSTAGRAM', '@mecanicapista1'),
-    'address' => env('OFICINA_ENDERECO', ''),
+    'address' => env('OFICINA_ENDERECO', 'Rua Francisco Peixoto Bizerra, 1405 - Jardim Brasil - CEP 02222-011'),
+    // bairro e região, usados nos títulos do site e no Google
+    'district' => env('OFICINA_BAIRRO', 'Jardim Brasil'),
+    'region' => env('OFICINA_REGIAO', 'Zona Norte de São Paulo'),
     'city' => env('OFICINA_CIDADE', 'São Paulo - SP'),
-    'hours' => env('OFICINA_HORARIO', 'Segunda a sexta, 8h às 18h · Sábado, 8h às 12h'),
+    'hours' => env('OFICINA_HORARIO', 'Segunda a sexta, 8h às 18h · Fechado sábados, domingos e feriados'),
+    // o mesmo horário no formato que o Google lê (dados estruturados do site)
+    'opening' => env('OFICINA_ABERTURA', 'Mo-Fr 08:00-18:00'),
     'document' => env('OFICINA_CNPJ', ''),
     'terms' => env('OFICINA_TERMOS', 'Prazo para retirada: 30 dias (após o prazo, reajuste de 10% a cada 30 dias vencidos). Garantia de 90 dias.'),
 

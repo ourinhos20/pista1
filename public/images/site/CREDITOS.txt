@@ -1,0 +1,13 @@
+Fotos provisórias do site (Unsplash, licença gratuita com uso comercial permitido: https://unsplash.com/license).
+Trocar pelas fotos reais da oficina quando houver (mesmo nome de arquivo e formato .webp).
+
+destaque.webp     https://images.unsplash.com/photo-1771340012378-3c86cb649193
+revisao.webp      https://unsplash.com/photos/V37iTrYZz2E
+freios.webp       https://images.unsplash.com/photo-1760317890314-e964ffd7e6a6
+suspensao.webp    https://unsplash.com/photos/9uHal2Dd9aE
+motor.webp        https://unsplash.com/photos/xe-e69j6-Ds
+eletrica.webp     https://unsplash.com/photos/s4d_ESS0ylA
+injecao.webp      https://unsplash.com/photos/UZUzvJEvKnI
+embreagem.webp    https://unsplash.com/photos/bEGTsOCnHro
+ferramentas.webp  https://unsplash.com/photos/OegFhZfw6Ok
+maos.webp         https://unsplash.com/photos/Fd6osyVbtG4

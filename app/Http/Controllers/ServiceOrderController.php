@@ -81,10 +81,13 @@ class ServiceOrderController extends Controller
             });
         }
 
-        // agenda do dia: quem marcou para hoje e ainda não chegou (fica no topo da tela inicial)
-        $today = ServiceOrder::with(['client', 'vehicle', 'mechanic'])->where('status', OsStatus::Aguardando)
-            ->whereDate('scheduled_at', today())->orderBy('scheduled_at')->get()
-            ->map(fn ($os) => OsPresenter::card($os, $user));
+        // agenda do dia: quem marcou para hoje e ainda não chegou, e os carros que voltam hoje para o serviço (topo da tela inicial)
+        $today = ServiceOrder::with(['client', 'vehicle', 'mechanic'])
+            ->where(fn ($w) => $w->where(fn ($a) => $a->where('status', OsStatus::Aguardando)->whereDate('scheduled_at', today()))
+                ->orWhere(fn ($v) => $v->whereIn('status', self::RETURN_STATUSES)->whereDate('return_at', today())))
+            ->get()
+            ->map(fn ($os) => OsPresenter::agendaCard($os, $user, $os->status !== OsStatus::Aguardando))
+            ->sortBy('agenda_at')->values();
 
         return Inertia::render('os/index', [
             'orders' => $query->limit(100)->get()->map(fn ($os) => OsPresenter::card($os, $user)),
@@ -98,7 +101,6 @@ class ServiceOrderController extends Controller
         return Inertia::render('os/create', [
             'mechanics' => User::where('role', 'mecanico')->where('active', true)->orderBy('name')->get(['id', 'name']),
             'prefill' => $request->only(['placa', 'client_id', 'data', 'hora', 'tipo']),
-            'serviceTypes' => ServiceOrder::SERVICE_TYPES,
         ]);
     }
 
@@ -182,6 +184,49 @@ class ServiceOrderController extends Controller
         });
 
         return back()->with('success', 'Agendamento remarcado para '.$at->format('d/m \à\s H:i').'.');
+    }
+
+    /** Etapas em que o carro pode ter ido embora e voltar para o serviço (depois da aprovação do cliente). */
+    public const RETURN_STATUSES = [OsStatus::Pagamento, OsStatus::Pecas, OsStatus::Execucao];
+
+    /**
+     * Agendar (ou remarcar) a volta do carro: o cliente veio para o orçamento ou o diagnóstico, aprovou e levou o carro.
+     * O dia da volta ocupa uma vaga de serviço na agenda. Vaga cheia ou fora da agenda só como encaixe.
+     */
+    public function scheduleReturn(Request $request, ServiceOrder $os): RedirectResponse
+    {
+        if (! in_array($os->status, self::RETURN_STATUSES, true)) {
+            throw ValidationException::withMessages(['scheduled_at' => 'A volta do carro é marcada depois que o cliente aprova o orçamento.']);
+        }
+        $data = $request->validate([
+            'scheduled_at' => ['required', 'date'],
+            'encaixe' => ['boolean'],
+        ], ['scheduled_at.required' => 'Escolha o dia e o horário.']);
+        $at = Carbon::parse($data['scheduled_at']);
+
+        Agenda::reserve(function () use ($os, $data, $at, $request) {
+            $problem = Agenda::check($at, 'servico', $os->id);
+            if ($problem && ! ($data['encaixe'] ?? false)) {
+                throw ValidationException::withMessages(['scheduled_at' => $problem]);
+            }
+            $again = (bool) $os->return_at;
+            $os->update(['return_at' => $at]);
+            $os->logEvent($request->user(), ($again ? 'Volta do carro remarcada para ' : 'Volta do carro agendada para ').$at->format('d/m/Y \à\s H:i')
+                .($problem ? " · encaixe ({$problem})" : ''));
+        });
+
+        return back()->with('success', 'Volta do carro marcada para '.$at->format('d/m \à\s H:i').'.');
+    }
+
+    /** Desmarca a volta do carro (libera a vaga de serviço do dia). */
+    public function cancelReturn(Request $request, ServiceOrder $os): RedirectResponse
+    {
+        if ($os->return_at) {
+            $os->update(['return_at' => null]);
+            $os->logEvent($request->user(), 'Volta do carro desmarcada');
+        }
+
+        return back()->with('success', 'Volta do carro desmarcada.');
     }
 
     public function show(Request $request, ServiceOrder $os): Response

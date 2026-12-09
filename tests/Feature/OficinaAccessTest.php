@@ -34,6 +34,29 @@ class OficinaAccessTest extends TestCase
         $this->osRafael = ServiceOrder::where('mechanic_id', $rafael->id)->first();
     }
 
+    public function test_entrar_com_outro_usuario_nao_cai_numa_tela_sem_acesso(): void
+    {
+        // a tela Usuários (só do administrador) ficou guardada como "tela que tentou abrir"
+        $this->get($this->p('/usuarios'))->assertRedirect();
+        $this->master->forceFill(['password' => bcrypt('senha-teste-1')])->save();
+        $this->post($this->p('/login'), ['email' => $this->master->email, 'password' => 'senha-teste-1'])
+            ->assertRedirect(route('dashboard', absolute: false));
+
+        // uma tela que ele pode abrir continua voltando para ela
+        auth()->logout();
+        $this->get($this->p('/clientes'))->assertRedirect();
+        $this->post($this->p('/login'), ['email' => $this->master->email, 'password' => 'senha-teste-1'])
+            ->assertRedirect($this->p('/clientes'));
+    }
+
+    public function test_tipos_de_agendamento_cabem_no_campo_do_banco(): void
+    {
+        // no MySQL o campo booking_kind tem 20 letras ("diagnostico" estourava o de 10 e dava erro 500)
+        foreach (array_keys(\App\Support\Agenda::KINDS) as $kind) {
+            $this->assertLessThanOrEqual(20, strlen($kind), $kind);
+        }
+    }
+
     public function test_mecanico_nao_acessa_clientes_lista_de_os_nem_usuarios(): void
     {
         $this->actingAs($this->carlos);

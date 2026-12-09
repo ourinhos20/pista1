@@ -34,7 +34,6 @@ class AgendarController extends Controller
             'stamp' => Crypt::encryptString((string) now()->timestamp),
             // dias e horários livres (o cliente só escolhe o que cabe na agenda)
             'agenda' => ['orcamento' => Agenda::siteDays('orcamento'), 'diagnostico' => Agenda::siteDays('diagnostico'), 'servico' => Agenda::siteDays('servico')],
-            'diagLabel' => Agenda::diagLabel(),
         ]);
     }
 
@@ -95,7 +94,7 @@ class AgendarController extends Controller
                 throw ValidationException::withMessages(['preferred_at' => $problem.' Escolha outro horário.']);
             }
 
-            $os = OsIntake::create([
+            return OsIntake::create([
                 'name' => $data['name'],
                 'phone' => $digits,
                 'plate' => $data['plate'] ?? null,
@@ -103,26 +102,12 @@ class AgendarController extends Controller
                 'vehicle_year' => $data['year'] ?? null,
                 'vehicle_brand' => $data['brand'] ?? null,
                 'vehicle_color' => $data['color'] ?? null,
-                // diagnóstico é para achar defeito
                 // diagnóstico é defeito; nos outros o balcão define o tipo (sem tipo, o mecânico vê as duas fichas)
                 'service_type' => $data['booking_kind'] === 'diagnostico' ? 'defeito' : ($data['service_type'] ?? null),
                 'complaint' => $data['complaint'],
                 'booking_kind' => $data['booking_kind'],
                 'scheduled_at' => $at,
             ], 'site');
-
-            // diagnóstico cobrado: a OS já nasce com o item (por hora: o balcão ajusta as horas no fim)
-            $r = Agenda::rules();
-            if ($data['booking_kind'] === 'diagnostico' && (float) $r['diag_price'] > 0) {
-                $os->items()->create([
-                    'type' => 'servico',
-                    'description' => $r['diag_mode'] === 'hora' ? 'Diagnóstico (hora)' : 'Taxa de diagnóstico',
-                    'quantity' => 1,
-                    'unit_price' => (float) $r['diag_price'],
-                ]);
-            }
-
-            return $os;
         });
         RateLimiter::hit($key, 86400);
 

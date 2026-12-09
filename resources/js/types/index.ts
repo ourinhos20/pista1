@@ -106,6 +106,12 @@ export interface OsCard {
     number: string;
     status: OsStatus;
     scheduled_at: string | null;
+    /** dia em que o carro volta para o serviço (o cliente aprovou, levou o carro e traz de volta) */
+    return_at?: string | null;
+    /** listas da agenda: esta linha é a volta do carro (e não a chegada agendada) */
+    volta?: boolean;
+    /** listas da agenda: horário que a OS ocupa no dia */
+    agenda_at?: string | null;
     created_at: string | null;
     complaint: string | null;
     km_in: number | null;

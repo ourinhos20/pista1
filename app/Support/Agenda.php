@@ -72,15 +72,47 @@ class Agenda
         return array_key_exists((string) $os->booking_kind, self::KINDS) ? $os->booking_kind : self::kindFor($os->service_type);
     }
 
-    /** Texto do preço do diagnóstico para o cliente ("R$ 80,00 por hora"), ou null se não houver valor. */
-    public static function diagLabel(?array $r = null): ?string
+    /**
+     * Feriados em que a oficina fecha (decisão do dono: fechado nos feriados).
+     * Nacionais, estaduais/municipais de São Paulo e os que mudam com a Páscoa (Carnaval, Sexta-feira Santa, Corpus Christi).
+     * Num feriado em que a oficina resolva abrir, o balcão toca em "Abrir neste feriado" na agenda.
+     */
+    public static function holiday(Carbon $d): ?string
     {
-        $r ??= self::rules();
-        if ((float) $r['diag_price'] <= 0) {
-            return null;
+        $fixed = [
+            '01-01' => 'Ano Novo', '01-25' => 'Aniversário de São Paulo', '04-21' => 'Tiradentes', '05-01' => 'Dia do Trabalho',
+            '07-09' => 'Revolução Constitucionalista', '09-07' => 'Independência', '10-12' => 'Nossa Senhora Aparecida',
+            '11-02' => 'Finados', '11-15' => 'Proclamação da República', '11-20' => 'Consciência Negra', '12-25' => 'Natal',
+        ];
+        if (isset($fixed[$d->format('m-d')])) {
+            return $fixed[$d->format('m-d')];
         }
+        $easter = self::easter($d->year);
+        $moving = [-48 => 'Carnaval', -47 => 'Carnaval', -2 => 'Sexta-feira Santa', 60 => 'Corpus Christi'];
+        $diff = (int) $easter->diffInDays($d->copy()->startOfDay(), false);
 
-        return 'R$ '.number_format((float) $r['diag_price'], 2, ',', '.').($r['diag_mode'] === 'hora' ? ' por hora' : '');
+        return $moving[$diff] ?? null;
+    }
+
+    /** Domingo de Páscoa (cálculo de Meeus, sem depender de extensão do PHP). */
+    private static function easter(int $y): Carbon
+    {
+        $a = $y % 19;
+        $b = intdiv($y, 100);
+        $c = $y % 100;
+        $d = intdiv($b, 4);
+        $e = $b % 4;
+        $f = intdiv($b + 8, 25);
+        $g = intdiv($b - $f + 1, 3);
+        $h = (19 * $a + $b - $d - $g + 15) % 30;
+        $i = intdiv($c, 4);
+        $k = $c % 4;
+        $l = (32 + 2 * $e + 2 * $i - $h - $k) % 7;
+        $m = intdiv($a + 11 * $h + 22 * $l, 451);
+        $month = intdiv($h + $l - 7 * $m + 114, 31);
+        $day = (($h + $l - 7 * $m + 114) % 31) + 1;
+
+        return Carbon::create($y, $month, $day)->startOfDay();
     }
 
     /** Que tipo de horário o agendamento ocupa na agenda (cada tipo tem os seus). */
@@ -165,12 +197,21 @@ class Agenda
         $from = $from->copy()->startOfDay();
         $to = $to->copy()->endOfDay();
 
+        // cada OS ocupa o horário em que foi agendada e, se o carro foi embora e volta para o serviço, uma vaga de serviço no dia da volta
         $orders = ServiceOrder::query()
-            ->whereBetween('scheduled_at', [$from, $to])
+            ->where(fn ($q) => $q->whereBetween('scheduled_at', [$from, $to])->orWhereBetween('return_at', [$from, $to]))
             ->where('status', '!=', OsStatus::Cancelada)
             ->when($ignoreOs, fn ($q) => $q->where('id', '!=', $ignoreOs))
-            ->get(['id', 'scheduled_at', 'booking_kind', 'service_type'])
-            ->groupBy(fn ($os) => $os->scheduled_at->toDateString());
+            ->get(['id', 'scheduled_at', 'return_at', 'booking_kind', 'service_type']);
+        $entries = [];
+        foreach ($orders as $os) {
+            if ($os->scheduled_at?->between($from, $to)) {
+                $entries[$os->scheduled_at->toDateString()][] = [$os->scheduled_at, self::kindOf($os)];
+            }
+            if ($os->return_at?->between($from, $to)) {
+                $entries[$os->return_at->toDateString()][] = [$os->return_at, 'servico'];
+            }
+        }
 
         $blocks = AgendaBlock::whereDate('date', '>=', $from->toDateString())->whereDate('date', '<=', $to->toDateString())->get()
             ->keyBy(fn ($b) => substr((string) $b->date, 0, 10));
@@ -178,7 +219,7 @@ class Agenda
         $days = [];
         for ($d = $from->copy(); $d->lte($to); $d->addDay()) {
             $key = $d->toDateString();
-            $days[$key] = self::buildDay($d->copy(), $r, $orders->get($key, collect()), $blocks->get($key));
+            $days[$key] = self::buildDay($d->copy(), $r, $entries[$key] ?? [], $blocks->get($key));
         }
 
         return $days;
@@ -189,12 +230,19 @@ class Agenda
         return self::range($date, $date, $ignoreOs)[$date->toDateString()];
     }
 
-    private static function buildDay(Carbon $d, array $r, $orders, ?AgendaBlock $block): array
+    /** @param  list<array{0: Carbon, 1: string}>  $entries  horário e tipo de cada agendamento do dia */
+    private static function buildDay(Carbon $d, array $r, array $entries, ?AgendaBlock $block): array
     {
         $weekday = $d->isoWeekday();
         $closedWeekday = ! in_array($weekday, array_map('intval', (array) $r['days']), true);
-        $scope = $closedWeekday ? 'tudo' : $block?->scope;
-        $reason = $closedWeekday ? self::WEEKDAYS[$weekday] : $block?->reason;
+        // feriado fecha o dia, a não ser que o balcão tenha aberto ("aberto" na lista de dias fechados)
+        $holiday = $closedWeekday ? null : self::holiday($d);
+        $opened = $block?->scope === 'aberto';
+        if ($opened) {
+            $block = null;
+        }
+        $scope = $closedWeekday || ($holiday && ! $opened) ? 'tudo' : $block?->scope;
+        $reason = $closedWeekday ? self::WEEKDAYS[$weekday] : ($holiday && ! $opened ? "Feriado: {$holiday}" : $block?->reason);
 
         $quoteTimes = self::quoteTimes($r);
         $serviceTimes = self::serviceTimes($r);
@@ -213,10 +261,10 @@ class Agenda
         // conta cada agendamento no horário em que ele cai
         $used = ['orcamento' => [], 'servico' => [], 'diagnostico' => []];
         $count = ['orcamento' => 0, 'servico' => 0, 'diagnostico' => 0];
-        foreach ($orders as $os) {
-            $kind = self::slot(self::kindOf($os));
+        foreach ($entries as [$at, $kind]) {
+            $kind = self::slot($kind);
             $count[$kind]++;
-            $m = self::min($os->scheduled_at->format('H:i'));
+            $m = self::min($at->format('H:i'));
             [$times, $len] = match ($kind) {
                 'servico' => [$serviceTimes, self::SERVICE_STEP],
                 'diagnostico' => [$diagTimes, $diagStep],
@@ -252,6 +300,8 @@ class Agenda
             'closed' => $scope,
             'reason' => $reason,
             'blocked' => (bool) $block,
+            'holiday' => $holiday,
+            'opened' => $opened,
             'service' => ['used' => $count['servico'], 'cap' => $serviceClosed ? 0 : $serviceDayCap, 'closed' => $serviceClosed],
             'quote' => ['used' => $count['orcamento'], 'cap' => $quoteClosed ? 0 : count($quoteTimes) * $quoteCap, 'closed' => $quoteClosed],
             'diag' => ['used' => $count['diagnostico'], 'cap' => $diagClosed ? 0 : count($diagTimes) * $diagCap, 'closed' => $diagClosed],

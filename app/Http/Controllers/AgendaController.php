@@ -36,10 +36,16 @@ class AgendaController extends Controller
         $days = Agenda::range($month->copy()->startOfMonth(), $month->copy()->endOfMonth());
         $detail = Agenda::day($day);
 
+        // agendados do dia e carros que voltam neste dia para o serviço
         $orders = ServiceOrder::with(['client', 'vehicle', 'mechanic'])
-            ->whereDate('scheduled_at', $day)->where('status', '!=', OsStatus::Cancelada)
-            ->orderBy('scheduled_at')->get()
-            ->map(fn ($os) => OsPresenter::card($os, $user));
+            ->where(fn ($q) => $q->whereDate('scheduled_at', $day)->orWhereDate('return_at', $day))
+            ->where('status', '!=', OsStatus::Cancelada)
+            ->get()
+            ->flatMap(fn ($os) => array_filter([
+                $os->scheduled_at?->isSameDay($day) ? OsPresenter::agendaCard($os, $user, false) : null,
+                $os->return_at?->isSameDay($day) ? OsPresenter::agendaCard($os, $user, true) : null,
+            ]))
+            ->sortBy('agenda_at')->values();
 
         return Inertia::render('agenda/index', [
             'month' => $month->format('Y-m'),
@@ -99,7 +105,14 @@ class AgendaController extends Controller
     public function reopen(Request $request): RedirectResponse
     {
         $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
-        AgendaBlock::whereDate('date', $data['date'])->delete();
+        $day = Carbon::parse($data['date']);
+        $removed = AgendaBlock::whereDate('date', $data['date'])->delete();
+        // feriado sem marcação: abrir a oficina neste feriado
+        if (! $removed && Agenda::holiday($day)) {
+            AgendaBlock::create(['date' => $data['date'], 'scope' => 'aberto', 'reason' => 'Aberto no feriado', 'created_by' => $request->user()->id]);
+
+            return back()->with('success', 'A oficina vai abrir em '.$day->format('d/m').' ('.Agenda::holiday($day).').');
+        }
 
         return back()->with('success', 'Dia '.Carbon::parse($data['date'])->format('d/m').' reaberto na agenda.');
     }

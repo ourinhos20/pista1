@@ -96,6 +96,9 @@ export const OPEN_STATUSES: OsStatus[] = [
 /** Depois que o cliente aprovou: já dá para lançar o pagamento. */
 export const APPROVED_STATUSES: OsStatus[] = ['pagamento', 'pecas', 'execucao', 'pronto', 'entregue'];
 
+/** Etapas em que o cliente já aprovou e o carro pode ter ido embora: o balcão marca a volta para o serviço (igual ao servidor). */
+export const RETURN_STATUSES: OsStatus[] = ['pagamento', 'pecas', 'execucao'];
+
 /** Quem faz cada etapa (botão principal da OS). */
 const STEPS: Partial<Record<OsStatus, { to: OsStatus; label: string; who: 'todos' | 'balcao' | 'oficina' }>> = {
     aguardando: { to: 'recebido', label: 'Cliente chegou', who: 'balcao' },

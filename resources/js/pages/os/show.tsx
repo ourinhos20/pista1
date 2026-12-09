@@ -16,6 +16,7 @@ import {
     FUEL,
     ORIGIN,
     PAYMENT,
+    RETURN_STATUSES,
     SERVICE_TYPE,
     STATUS,
     WAITING_FOR,
@@ -1151,8 +1152,8 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
     const [cadastro, setCadastro] = useState<'checkin' | 'edit' | null>(null);
     // "Enviar orçamento ao cliente": WhatsApp ou impresso (cliente esperando na sala)
     const [sending, setSending] = useState(false);
-    // remarcar o agendamento (escolhe outro horário livre na agenda)
-    const [rescheduling, setRescheduling] = useState(false);
+    // remarcar o agendamento ('agenda') ou marcar a volta do carro para o serviço ('volta'): escolhe um horário livre na agenda
+    const [rescheduling, setRescheduling] = useState<false | 'agenda' | 'volta'>(false);
     const [newSlot, setNewSlot] = useState<AgendaChoice | null>(null);
     const [slotError, setSlotError] = useState<string | undefined>();
     const draft = useRef<BudgetDraft>({ items: {}, discount: null });
@@ -1463,7 +1464,19 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             onClick={() => {
                                 setNewSlot(null);
                                 setSlotError(undefined);
-                                setRescheduling(true);
+                                setRescheduling('agenda');
+                            }}
+                        />
+                    )}
+                    {/* o cliente aprovou e levou o carro: marca o dia em que ele volta e deixa o carro (vaga de serviço) */}
+                    {sensitive && RETURN_STATUSES.includes(os.status) && (
+                        <Tool
+                            icon={<CalendarClock />}
+                            label={os.return_at ? 'Remarcar a volta' : 'Agendar a volta'}
+                            onClick={() => {
+                                setNewSlot(null);
+                                setSlotError(undefined);
+                                setRescheduling('volta');
                             }}
                         />
                     )}
@@ -1678,6 +1691,11 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                                 {os.scheduled_at ? `${date(os.scheduled_at, true)} · ${BOOKING_KIND[os.booking_kind ?? 'orcamento']}` : '—'}
                             </ReadOnly>
                         </Field>
+                        {os.return_at && (
+                            <Field label="Volta do carro">
+                                <ReadOnly className="font-semibold">{date(os.return_at, true)} · Serviço</ReadOnly>
+                            </Field>
+                        )}
                         <Field label="Chegou em">
                             <ReadOnly>{os.checked_in_at ? date(os.checked_in_at, true) : '—'}</ReadOnly>
                         </Field>
@@ -2165,12 +2183,24 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                 </>
             )}
 
-            <Dialog open={rescheduling} onOpenChange={(o) => !busy && setRescheduling(o)}>
+            <Dialog open={!!rescheduling} onOpenChange={(o) => !busy && !o && setRescheduling(false)}>
                 <DialogContent className="max-h-[90svh] overflow-y-auto rounded-[4px] sm:max-w-xl">
                     <DialogHeader>
-                        <DialogTitle>Remarcar agendamento</DialogTitle>
+                        <DialogTitle>{rescheduling === 'volta' ? 'Agendar a volta do carro' : 'Remarcar agendamento'}</DialogTitle>
                     </DialogHeader>
-                    {rescheduling && (
+                    {rescheduling === 'volta' && (
+                        <AgendaPicker
+                            initialDate={os.return_at ? os.return_at.slice(0, 10) : ''}
+                            fixedKind="servico"
+                            ignoreOs={os.id}
+                            error={slotError}
+                            onChange={(v) => {
+                                setNewSlot(v);
+                                setSlotError(undefined);
+                            }}
+                        />
+                    )}
+                    {rescheduling === 'agenda' && (
                         <AgendaPicker
                             initialDate={os.scheduled_at ? os.scheduled_at.slice(0, 10) : ''}
                             initialKind={os.booking_kind ?? 'orcamento'}
@@ -2182,7 +2212,29 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             }}
                         />
                     )}
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
+                        {rescheduling === 'volta' && os.return_at && (
+                            <button
+                                type="button"
+                                disabled={busy}
+                                onClick={async () => {
+                                    const ok = await ask(`Desmarcar a volta do carro de ${date(os.return_at, true)}?`, {
+                                        okLabel: 'Desmarcar',
+                                        danger: true,
+                                    });
+                                    if (!ok) return;
+                                    setBusy(true);
+                                    router.delete(route('os.return.cancel', os.id), {
+                                        preserveScroll: true,
+                                        onSuccess: () => setRescheduling(false),
+                                        onFinish: () => setBusy(false),
+                                    });
+                                }}
+                                className="mr-auto h-10 rounded-[3px] px-2 text-[13px] font-semibold text-[#b51f1f] hover:underline disabled:opacity-50 md:h-8"
+                            >
+                                Desmarcar a volta
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => setRescheduling(false)}
@@ -2196,16 +2248,21 @@ export default function OsShow({ os, history, mechanics, statuses, serviceTypes 
                             onClick={() => {
                                 if (!newSlot) return;
                                 setBusy(true);
-                                router.patch(route('os.reschedule', os.id), newSlot, {
+                                const opts = {
                                     preserveScroll: true,
                                     onSuccess: () => setRescheduling(false),
-                                    onError: (e) => setSlotError(Object.values(e)[0]),
+                                    onError: (e: Record<string, string>) => setSlotError(Object.values(e)[0]),
                                     onFinish: () => setBusy(false),
-                                });
+                                };
+                                if (rescheduling === 'volta') {
+                                    router.put(route('os.return', os.id), { scheduled_at: newSlot.scheduled_at, encaixe: newSlot.encaixe }, opts);
+                                } else {
+                                    router.patch(route('os.reschedule', os.id), newSlot, opts);
+                                }
                             }}
                             className="h-10 rounded-[3px] border border-[#c42525] bg-[#d42a2a] px-4 text-[13px] font-semibold text-white disabled:opacity-50 md:h-8"
                         >
-                            Remarcar
+                            {rescheduling === 'volta' ? 'Marcar a volta' : 'Remarcar'}
                         </button>
                     </div>
                 </DialogContent>

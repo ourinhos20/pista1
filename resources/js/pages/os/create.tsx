@@ -21,8 +21,19 @@ type Found = {
 interface Props {
     mechanics: { id: number; name: string }[];
     prefill: { placa?: string; client_id?: string; data?: string; hora?: string; tipo?: string };
-    serviceTypes: Record<string, string>;
 }
+
+/**
+ * "O que o cliente precisa?": uma pergunta só define o horário na agenda e a ficha do mecânico.
+ * Conserto não é opção de entrada: ele nasce do orçamento ou do diagnóstico (sem diagnóstico não tem orçamento).
+ */
+type Need = 'orcamento' | 'diagnostico' | 'revisao' | 'preventiva';
+const NEEDS: { key: Need; label: string; serviceType: string; kind: BookingKind }[] = [
+    { key: 'orcamento', label: 'Orçamento', serviceType: 'defeito', kind: 'orcamento' },
+    { key: 'diagnostico', label: 'Diagnóstico', serviceType: 'defeito', kind: 'diagnostico' },
+    { key: 'revisao', label: 'Revisão', serviceType: 'revisao', kind: 'servico' },
+    { key: 'preventiva', label: 'Preventiva', serviceType: 'preventiva', kind: 'servico' },
+];
 
 /** Busca o cliente já cadastrado por nome, CPF/CNPJ, telefone ou placa. */
 function ClientSearch({ onPick }: { onPick: (c: Found) => void }) {
@@ -111,9 +122,12 @@ function ClientSearch({ onPick }: { onPick: (c: Found) => void }) {
     );
 }
 
-export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
+export default function NovaOs({ mechanics, prefill }: Props) {
     const form = useRef<HTMLFormElement>(null);
     const [client, setClient] = useState<Found | null>(null);
+    // horário livre clicado na agenda: já abre com o tipo daquele horário (horário de serviço = revisão)
+    const [need, setNeed] = useState<Need>(prefill.tipo === 'servico' ? 'revisao' : prefill.tipo === 'diagnostico' ? 'diagnostico' : 'orcamento');
+    const chosen = NEEDS.find((n) => n.key === need)!;
     const { data, setData, post, processing, errors, transform, isDirty } = useForm({
         client_id: null as number | null,
         vehicle_id: null as number | null,
@@ -125,10 +139,10 @@ export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
         vehicle_year: '',
         vehicle_color: '',
         vehicle_chassis: '',
-        service_type: 'defeito',
+        service_type: chosen.serviceType,
         complaint: '',
         scheduled_at: prefill.data && prefill.hora ? `${prefill.data}T${prefill.hora}` : '',
-        booking_kind: (prefill.tipo === 'servico' ? 'servico' : 'orcamento') as BookingKind,
+        booking_kind: chosen.kind,
         encaixe: false as boolean,
         mechanic_id: '',
         arrived: false as boolean,
@@ -335,19 +349,23 @@ export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
 
                 <Block title="3 · Serviço">
                     <div className="grid gap-3">
-                        <Field label="Tipo de serviço" group>
+                        <Field label="O que o cliente precisa?" group>
                             <div className="grid grid-cols-2 overflow-hidden rounded-[3px] border border-[#b9bec6] sm:grid-cols-4">
-                                {Object.entries(serviceTypes).map(([k, v]) => (
+                                {NEEDS.map((n) => (
                                     <button
-                                        key={k}
+                                        key={n.key}
                                         type="button"
-                                        onClick={() => setData('service_type', k)}
+                                        aria-pressed={need === n.key}
+                                        onClick={() => {
+                                            setNeed(n.key);
+                                            setData((d) => ({ ...d, service_type: n.serviceType, booking_kind: n.kind }));
+                                        }}
                                         className={cn(
                                             'h-11 border-r border-b border-[#d7dade] text-[13px] font-semibold sm:border-b-0 md:h-9',
-                                            data.service_type === k ? 'bg-zinc-900 text-white' : 'bg-card',
+                                            need === n.key ? 'bg-zinc-900 text-white' : 'bg-card',
                                         )}
                                     >
-                                        {v}
+                                        {n.label}
                                     </button>
                                 ))}
                             </div>
@@ -364,10 +382,7 @@ export default function NovaOs({ mechanics, prefill, serviceTypes }: Props) {
                             <AgendaPicker
                                 initialDate={prefill.data ?? ''}
                                 initialTime={prefill.hora ?? ''}
-                                initialKind={prefill.tipo === 'servico' ? 'servico' : 'orcamento'}
-                                suggestedKind={
-                                    prefill.tipo ? undefined : ['revisao', 'preventiva'].includes(data.service_type) ? 'servico' : 'orcamento'
-                                }
+                                fixedKind={chosen.kind}
                                 error={err.scheduled_at}
                                 onChange={(v) =>
                                     setData((d) => ({

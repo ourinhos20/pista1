@@ -126,7 +126,9 @@ class AgendaTest extends TestCase
     public function test_diagnostico_tem_horarios_de_1_hora_e_ja_traz_a_taxa(): void
     {
         $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
-        $this->get(route('agendar'))->assertOk()->assertSee('Diagnóstico')->assertSee('R$ 180,00');
+        // preço e duração não aparecem para o cliente (decisão do dono)
+        $this->get(route('agendar'))->assertOk()->assertSee('Diagnóstico')->assertDontSee('R$ 180,00')->assertDontSee('1 hora');
+        $this->get(route('site'))->assertOk()->assertDontSee('R$ 180,00')->assertDontSee('Quanto custa');
 
         $this->site(['booking_kind' => 'diagnostico', 'preferred_at' => "{$this->quarta} 08:00", 'service_type' => 'revisao'])->assertRedirect(route('agendar.ok'));
         $os = ServiceOrder::where('origin', 'site')->latest('id')->firstOrFail();
@@ -170,6 +172,27 @@ class AgendaTest extends TestCase
         $this->site(['phone' => '(11) 91111-0004', 'booking_kind' => 'orcamento', 'preferred_at' => "{$this->quarta} 10:30"])->assertSessionHasErrors('phone');
         // balcão e bot já nascem confirmados
         $this->assertNotNull(ServiceOrder::where('origin', '!=', 'site')->latest('id')->first()->confirmed_at);
+    }
+
+    public function test_feriado_fecha_a_agenda_e_o_balcao_pode_abrir(): void
+    {
+        // Natal cai numa sexta em 2026: fechado, mesmo sendo dia útil
+        $natal = Agenda::day(Carbon::parse('2026-12-25'));
+        $this->assertSame('tudo', $natal['closed']);
+        $this->assertSame('Feriado: Natal', $natal['reason']);
+        $this->assertStringContainsString('não atende', Agenda::check(Carbon::parse('2026-12-25 09:00'), 'orcamento'));
+        $this->assertSame('fechado', collect(Agenda::siteDays('orcamento'))->firstWhere('date', '2026-12-25')['status']);
+        // feriados que mudam com a Páscoa
+        $this->assertSame('Sexta-feira Santa', Agenda::holiday(Carbon::parse('2027-03-26')));
+        $this->assertSame('Carnaval', Agenda::holiday(Carbon::parse('2027-02-09')));
+        $this->assertNull(Agenda::holiday(Carbon::parse($this->quarta)));
+
+        // o balcão resolve abrir neste feriado; depois volta a fechar
+        $this->actingAs($this->balcao)->delete($this->p('/agenda/fechar'), ['date' => '2026-12-25'])->assertSessionHasNoErrors();
+        $this->assertNull(Agenda::day(Carbon::parse('2026-12-25'))['closed']);
+        $this->assertNull(Agenda::check(Carbon::parse('2026-12-25 09:00'), 'orcamento'));
+        $this->actingAs($this->balcao)->delete($this->p('/agenda/fechar'), ['date' => '2026-12-25'])->assertSessionHasNoErrors();
+        $this->assertSame('tudo', Agenda::day(Carbon::parse('2026-12-25'))['closed']);
     }
 
     public function test_fechar_dia_para_servicos_e_reabrir(): void
@@ -277,5 +300,77 @@ class AgendaTest extends TestCase
         $this->assertNull(Agenda::day(Carbon::parse('2026-12-05'))['closed'], 'sábado aberto pela regra nova');
 
         $this->actingAs($this->socio)->put($this->p('/agenda/regras'), [...$regras, 'quote_end' => '07:00'])->assertSessionHasErrors('quote_end');
+    }
+
+    public function test_balcao_abre_os_de_diagnostico_ja_com_a_taxa(): void
+    {
+        // "O que o cliente precisa?" = Diagnóstico: a OS do balcão nasce com o item, como a do site
+        $this->actingAs($this->balcao)->post($this->p('/os'), [
+            'name' => 'Cliente Diag', 'phone' => '(11) 96666-5555', 'complaint' => 'Falhando em marcha lenta',
+            'service_type' => 'defeito', 'booking_kind' => 'diagnostico', 'scheduled_at' => "{$this->quarta}T09:00",
+        ])->assertSessionHasNoErrors();
+        $os = ServiceOrder::latest('id')->firstOrFail();
+        $this->assertSame('diagnostico', $os->booking_kind);
+        $this->assertSame('Taxa de diagnóstico', $os->items()->firstOrFail()->description);
+
+        // orçamento não traz taxa
+        $this->actingAs($this->balcao)->post($this->p('/os'), [
+            'name' => 'Cliente Orç', 'phone' => '(11) 96666-4444', 'complaint' => 'Trocar pastilhas',
+            'service_type' => 'defeito', 'booking_kind' => 'orcamento', 'scheduled_at' => "{$this->quarta}T10:00",
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(0, ServiceOrder::latest('id')->firstOrFail()->items()->count());
+    }
+
+    public function test_volta_do_carro_ocupa_vaga_de_servico(): void
+    {
+        // o cliente veio para o orçamento ontem, aprovou e levou o carro
+        $os = $this->agendado('2026-11-30 09:00', 'orcamento', OsStatus::Pagamento);
+
+        // antes da aprovação não dá para marcar a volta
+        $antes = $this->agendado('2026-11-30 10:00', 'orcamento', OsStatus::Orcamento);
+        $this->actingAs($this->balcao)->put($this->p("/os/{$antes->id}/volta"), ['scheduled_at' => "{$this->quarta}T08:00"])
+            ->assertSessionHasErrors('scheduled_at');
+        // o mecânico não marca
+        $this->actingAs($this->mecanico)->put($this->p("/os/{$os->id}/volta"), ['scheduled_at' => "{$this->quarta}T08:00"])->assertForbidden();
+
+        // o balcão marca a volta: ocupa uma vaga de serviço do dia e fica no histórico
+        $this->actingAs($this->balcao)->put($this->p("/os/{$os->id}/volta"), ['scheduled_at' => "{$this->quarta}T08:00"])
+            ->assertSessionHasNoErrors();
+        $this->assertSame("{$this->quarta} 08:00", $os->fresh()->return_at->format('Y-m-d H:i'));
+        $this->assertTrue($os->events()->where('note', "Volta do carro agendada para 02/12/2026 às 08:00")->exists());
+        $dia = Agenda::day(Carbon::parse($this->quarta));
+        $this->assertSame(1, $dia['service']['used']);
+        $this->assertSame(0, $dia['quote']['used']);
+
+        // aparece na agenda do dia como volta, no horário da volta
+        $this->actingAs($this->balcao)->get($this->p("/agenda?dia={$this->quarta}"))
+            ->assertInertia(fn (Assert $page) => $page->where('orders.0.id', $os->id)->where('orders.0.volta', true)
+                ->where('orders.0.agenda_at', Carbon::parse("{$this->quarta} 08:00")->toIso8601String()));
+
+        // remarcar a própria volta no mesmo dia não conta ela mesma
+        $this->actingAs($this->balcao)->put($this->p("/os/{$os->id}/volta"), ['scheduled_at' => "{$this->quarta}T08:00"])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue($os->events()->where('note', 'like', 'Volta do carro remarcada para%')->exists());
+
+        // dia com as vagas de serviço cheias: só como encaixe
+        $this->agendado("{$this->quarta} 08:30", 'servico');
+        $this->agendado("{$this->quarta} 09:00", 'servico');
+        $outra = $this->agendado('2026-11-30 11:00', 'diagnostico', OsStatus::Execucao);
+        $this->actingAs($this->balcao)->put($this->p("/os/{$outra->id}/volta"), ['scheduled_at' => "{$this->quarta}T09:30"])
+            ->assertSessionHasErrors('scheduled_at');
+        $this->actingAs($this->balcao)->put($this->p("/os/{$outra->id}/volta"), ['scheduled_at' => "{$this->quarta}T09:30", 'encaixe' => true])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue($outra->events()->where('note', 'like', 'Volta do carro agendada para%encaixe%')->exists());
+
+        // no dia da volta, o carro aparece nos "Agendados para hoje"
+        $this->travelTo(Carbon::parse("{$this->quarta} 07:30"));
+        $this->actingAs($this->balcao)->get($this->p('/os'))
+            ->assertInertia(fn (Assert $page) => $page->where('today', fn ($today) => collect($today)->contains(fn ($r) => $r['id'] === $os->id && $r['volta'] === true)));
+
+        // desmarcar libera a vaga
+        $this->actingAs($this->balcao)->delete($this->p("/os/{$os->id}/volta"))->assertSessionHasNoErrors();
+        $this->assertNull($os->fresh()->return_at);
+        $this->assertTrue($os->events()->where('note', 'Volta do carro desmarcada')->exists());
+        $this->assertSame(3, Agenda::day(Carbon::parse($this->quarta))['service']['used']);
     }
 }

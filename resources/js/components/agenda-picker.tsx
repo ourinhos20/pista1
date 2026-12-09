@@ -1,6 +1,7 @@
 /**
- * Escolha do horário na agenda (Nova OS e Remarcar): tipo (orçamento ou serviço), dia e um
- * horário livre. Horário cheio ou fora da agenda só entra como "encaixe", com confirmação.
+ * Escolha do horário na agenda (Nova OS, Remarcar e volta do carro): tipo (orçamento, diagnóstico ou serviço),
+ * dia e um horário livre. Horário cheio ou fora da agenda só entra como "encaixe", com confirmação.
+ * Com `fixedKind`, o tipo vem de fora (Nova OS: "O que o cliente precisa?"; volta do carro: serviço) e o seletor some.
  */
 import { ask } from '@/components/ask-dialog';
 import { Field } from '@/components/erp';
@@ -22,10 +23,10 @@ type DayInfo = {
     slots: Slot[];
 };
 
-const KINDS: { value: BookingKind; label: string; hint: string }[] = [
-    { value: 'orcamento', label: 'Orçamento', hint: 'rápido' },
-    { value: 'diagnostico', label: 'Diagnóstico', hint: '1 hora' },
-    { value: 'servico', label: 'Serviço', hint: 'o carro fica' },
+const KINDS: { value: BookingKind; label: string }[] = [
+    { value: 'orcamento', label: 'Orçamento' },
+    { value: 'diagnostico', label: 'Diagnóstico' },
+    { value: 'servico', label: 'Serviço' },
 ];
 
 const today = () => {
@@ -37,7 +38,7 @@ export function AgendaPicker({
     initialDate = '',
     initialTime = '',
     initialKind = 'orcamento',
-    suggestedKind,
+    fixedKind,
     ignoreOs,
     error,
     onChange,
@@ -45,14 +46,14 @@ export function AgendaPicker({
     initialDate?: string;
     initialTime?: string;
     initialKind?: BookingKind;
-    /** tipo sugerido pelo tipo de serviço (revisão/preventiva = serviço) enquanto o atendente não escolhe */
-    suggestedKind?: BookingKind;
+    /** tipo definido fora do seletor; trocar o tipo limpa o horário escolhido (cada tipo tem os seus horários) */
+    fixedKind?: BookingKind;
     ignoreOs?: number;
     error?: string;
     onChange: (v: AgendaChoice | null) => void;
 }) {
-    const [kind, setKind] = useState<BookingKind>(initialKind);
-    const kindTouched = useRef(false);
+    const [kind, setKind] = useState<BookingKind>(fixedKind ?? initialKind);
+    const lastFixed = useRef(fixedKind);
     const [date, setDate] = useState(initialDate);
     const [time, setTime] = useState(initialTime);
     const [encaixe, setEncaixe] = useState(false);
@@ -60,8 +61,12 @@ export function AgendaPicker({
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        if (suggestedKind && !kindTouched.current) setKind(suggestedKind);
-    }, [suggestedKind]);
+        if (!fixedKind || fixedKind === lastFixed.current) return;
+        lastFixed.current = fixedKind;
+        setKind(fixedKind);
+        setTime('');
+        setEncaixe(false);
+    }, [fixedKind]);
 
     // horários do dia escolhido
     useEffect(() => {
@@ -123,29 +128,30 @@ export function AgendaPicker({
 
     return (
         <div className="grid gap-2.5">
-            <div className="grid gap-2.5 sm:grid-cols-[auto_minmax(0,12rem)]">
-                <Field label="Tipo de agendamento" group>
-                    <div className="grid grid-cols-3 overflow-hidden rounded-[3px] border border-[#b9bec6]">
-                        {KINDS.map((k) => (
-                            <button
-                                key={k.value}
-                                type="button"
-                                onClick={() => {
-                                    kindTouched.current = true;
-                                    setKind(k.value);
-                                    setTime('');
-                                    setEncaixe(false);
-                                }}
-                                className={cn(
-                                    'h-11 border-r border-[#d7dade] px-3 text-[13px] font-semibold last:border-r-0 md:h-9',
-                                    kind === k.value ? 'bg-zinc-900 text-white' : 'bg-card',
-                                )}
-                            >
-                                {k.label} <span className="font-normal opacity-75">({k.hint})</span>
-                            </button>
-                        ))}
-                    </div>
-                </Field>
+            <div className={cn('grid gap-2.5', fixedKind ? 'sm:grid-cols-[minmax(0,12rem)]' : 'sm:grid-cols-[auto_minmax(0,12rem)]')}>
+                {!fixedKind && (
+                    <Field label="Tipo de agendamento" group>
+                        <div className="grid grid-cols-3 overflow-hidden rounded-[3px] border border-[#b9bec6]">
+                            {KINDS.map((k) => (
+                                <button
+                                    key={k.value}
+                                    type="button"
+                                    onClick={() => {
+                                        setKind(k.value);
+                                        setTime('');
+                                        setEncaixe(false);
+                                    }}
+                                    className={cn(
+                                        'h-11 border-r border-[#d7dade] px-3 text-[13px] font-semibold last:border-r-0 md:h-9',
+                                        kind === k.value ? 'bg-zinc-900 text-white' : 'bg-card',
+                                    )}
+                                >
+                                    {k.label}
+                                </button>
+                            ))}
+                        </div>
+                    </Field>
+                )}
                 <Field label="Dia">
                     <Input
                         type="date"
@@ -215,7 +221,7 @@ export function AgendaPicker({
                         <p className="text-[12px] text-zinc-600">
                             {info.closed === 'tudo'
                                 ? 'A oficina não atende neste dia.'
-                                : `Dia fechado para ${kind === 'servico' ? 'serviços' : 'orçamentos'}.`}{' '}
+                                : `Dia fechado para ${kind === 'servico' ? 'serviços' : kind === 'diagnostico' ? 'diagnósticos' : 'orçamentos'}.`}{' '}
                             Escolha outro dia ou faça um encaixe.
                         </p>
                     )}
@@ -225,7 +231,7 @@ export function AgendaPicker({
                     </label>
                     {time && (
                         <p className="text-[12px] font-semibold">
-                            Escolhido: {date.split('-').reverse().join('/')} às {time} · {kind === 'servico' ? 'Serviço' : 'Orçamento'}
+                            Escolhido: {date.split('-').reverse().join('/')} às {time} · {KINDS.find((k) => k.value === kind)?.label}
                             {encaixe && <span className="ml-1 text-amber-700">(encaixe)</span>}
                         </p>
                     )}

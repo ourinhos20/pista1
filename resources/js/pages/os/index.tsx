@@ -1,8 +1,22 @@
-import { Block, ConfirmTag, Field, Grid, OriginTag, OsMobileRow, Placa, Since, Situacao, Tool, selectCls, type Col } from '@/components/erp';
+import {
+    Block,
+    ConfirmTag,
+    Field,
+    Grid,
+    OriginTag,
+    OsMobileRow,
+    Placa,
+    Since,
+    Situacao,
+    Tool,
+    VoltaTag,
+    selectCls,
+    type Col,
+} from '@/components/erp';
 import { useOsBulkDelete } from '@/components/os-bulk';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
-import { SERVICE_TYPE, STATUS, date, lateBooking, time } from '@/lib/os';
+import { RETURN_STATUSES, SERVICE_TYPE, STATUS, date, lateBooking, time } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import type { OsCard, OsStatus } from '@/types';
 import { Head, Link, router, usePoll } from '@inertiajs/react';
@@ -66,7 +80,11 @@ export default function OsIndex({ orders, filters, today = [] }: { orders: OsCar
         {
             label: 'Agendado',
             render: (r) =>
-                r.scheduled_at ? (
+                r.return_at && RETURN_STATUSES.includes(r.status) ? (
+                    <span className="flex items-center gap-1.5 tabular-nums">
+                        <VoltaTag /> {date(r.return_at)} {time(r.return_at)}
+                    </span>
+                ) : r.scheduled_at ? (
                     <span className={cn('tabular-nums', lateBooking(r) && 'font-semibold text-[#b51f1f]')}>
                         {date(r.scheduled_at)} {time(r.scheduled_at)}
                         {lateBooking(r) && <span className="ml-1 text-[10px] uppercase">atrasado</span>}
@@ -125,7 +143,7 @@ export default function OsIndex({ orders, filters, today = [] }: { orders: OsCar
                             cols={[
                                 {
                                     label: 'Hora',
-                                    render: (r: OsCard) => <b className="tabular-nums">{time(r.scheduled_at) || '—'}</b>,
+                                    render: (r: OsCard) => <b className="tabular-nums">{time(r.agenda_at ?? r.scheduled_at) || '—'}</b>,
                                     className: 'w-16',
                                 },
                                 {
@@ -142,16 +160,35 @@ export default function OsIndex({ orders, filters, today = [] }: { orders: OsCar
                                 { label: 'Cliente', render: (r: OsCard) => r.client?.name, hide: 'md' },
                                 {
                                     label: 'Tipo',
-                                    render: (r: OsCard) => (r.service_type ? SERVICE_TYPE[r.service_type] : '—'),
+                                    render: (r: OsCard) =>
+                                        r.volta ? (
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <VoltaTag /> serviço
+                                            </span>
+                                        ) : r.service_type ? (
+                                            SERVICE_TYPE[r.service_type]
+                                        ) : (
+                                            '—'
+                                        ),
                                     hide: 'lg',
                                     className: 'w-36',
                                 },
                                 { label: 'Relato', render: (r: OsCard) => <span className="line-clamp-1">{r.complaint}</span>, hide: 'lg' },
                             ]}
                             rows={today}
-                            rowKey={(r) => r.id}
+                            rowKey={(r) => `${r.id}-${r.volta ? 'v' : 'a'}`}
                             onRowClick={(r) => router.visit(route('os.show', r.id))}
-                            mobile={(r) => <OsMobileRow os={r} when={<b className="text-[14px] tabular-nums">{time(r.scheduled_at) || '—'}</b>} />}
+                            mobile={(r) => (
+                                <OsMobileRow
+                                    os={r}
+                                    when={
+                                        <span className="inline-flex items-center gap-1.5">
+                                            {r.volta && <VoltaTag />}
+                                            <b className="text-[14px] tabular-nums">{time(r.agenda_at ?? r.scheduled_at) || '—'}</b>
+                                        </span>
+                                    }
+                                />
+                            )}
                             empty="Nenhum agendamento para hoje."
                         />
                     </Block>

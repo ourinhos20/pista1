@@ -4,7 +4,7 @@
  * Balcão/sócio agendam, fecham e reabrem dias; só o sócio muda as regras.
  */
 import { ask } from '@/components/ask-dialog';
-import { Block, ConfirmTag, Field, OriginTag, Placa, Situacao, Tool, selectCls } from '@/components/erp';
+import { Block, ConfirmTag, Field, OriginTag, Placa, Situacao, Tool, VoltaTag, selectCls } from '@/components/erp';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import AppLayout from '@/layouts/app-layout';
@@ -22,6 +22,8 @@ type DaySummary = {
     closed: 'tudo' | 'servico' | 'orcamento' | null;
     reason: string | null;
     blocked: boolean;
+    holiday?: string | null;
+    opened?: boolean;
     service: Count;
     diag: Count;
     quote: Count;
@@ -103,7 +105,7 @@ export default function AgendaHorarios({ month, days, day, orders, rules, lunch 
     type Row = { key: string; at: string; os?: OsCard; free?: Slot; lunch?: boolean };
     const rows = (
         [
-            ...orders.map((os) => ({ key: `os-${os.id}`, at: hhmm(os.scheduled_at), os })),
+            ...orders.map((os) => ({ key: `os-${os.id}-${os.volta ? 'v' : 'a'}`, at: hhmm(os.agenda_at ?? os.scheduled_at), os })),
             ...(sensitive && !dayPast
                 ? day.slots
                       .filter((s) => s.free > 0 && `${day.date} ${s.time}` > `${today} ${new Date().toTimeString().slice(0, 5)}`)
@@ -225,6 +227,14 @@ export default function AgendaHorarios({ month, days, day, orders, rules, lunch 
                                 >
                                     <CalendarCheck className="size-3.5" /> Reabrir dia
                                 </button>
+                            ) : day.holiday && day.closed === 'tudo' ? (
+                                <button
+                                    type="button"
+                                    onClick={reopen}
+                                    className="inline-flex h-9 items-center gap-1 rounded-[3px] border border-[#c9cdd3] bg-white px-2 text-[12px] font-semibold md:h-7 dark:bg-zinc-900"
+                                >
+                                    <CalendarCheck className="size-3.5" /> Abrir neste feriado
+                                </button>
                             ) : weekdayClosed ? null : (
                                 <>
                                     {!day.service.closed && (
@@ -293,13 +303,14 @@ export default function AgendaHorarios({ month, days, day, orders, rules, lunch 
                                             className="flex items-center gap-3 px-3 py-2 hover:bg-zinc-50 md:py-1.5 dark:hover:bg-zinc-800/60"
                                         >
                                             <b className="w-11 shrink-0 text-[13px] tabular-nums">{r.at}</b>
-                                            <KindTag kind={r.os.booking_kind ?? 'orcamento'} />
+                                            <KindTag kind={r.os.volta ? 'servico' : (r.os.booking_kind ?? 'orcamento')} />
                                             <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
                                                 {r.os.vehicle?.plate && <Placa value={plate(r.os.vehicle.plate)} />}
                                                 <span className="truncate font-semibold">{r.os.vehicle?.title || 'Carro'}</span>
                                                 <span className="text-zinc-600">· {r.os.client?.name ?? 'Cliente'}</span>
                                                 <OriginTag origin={r.os.origin} />
                                                 <ConfirmTag os={r.os} />
+                                                {r.os.volta && <VoltaTag />}
                                             </span>
                                             <Situacao status={r.os.status} short className="hidden sm:inline-flex" />
                                         </Link>

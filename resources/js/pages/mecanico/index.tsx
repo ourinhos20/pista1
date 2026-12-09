@@ -1,6 +1,6 @@
 import { Block, Grid, Placa, Since, Situacao, Tool, type Col } from '@/components/erp';
 import AppLayout from '@/layouts/app-layout';
-import { SERVICE_TYPE, WAITING_FOR, date, km, nextStep, time, workFor } from '@/lib/os';
+import { RETURN_STATUSES, SERVICE_TYPE, WAITING_FOR, date, km, nextStep, time, workFor } from '@/lib/os';
 import { cn } from '@/lib/utils';
 import type { OsCard, SharedData } from '@/types';
 import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
@@ -70,6 +70,10 @@ function MobileCard({ os, info = false }: { os: OsCard; info?: boolean }) {
                     </span>
                 </div>
                 {!next && !info && WAITING_FOR[os.status] && <p className="text-[13px] font-medium text-amber-800">{WAITING_FOR[os.status]}</p>}
+                {/* o cliente aprovou e levou o carro: avisa quando ele volta para o serviço */}
+                {os.return_at && RETURN_STATUSES.includes(os.status) && new Date(os.return_at).getTime() > Date.now() - 12 * 60 * 60 * 1000 && (
+                    <p className="text-[13px] font-semibold text-sky-800 dark:text-sky-300">Volta: {when(os.return_at).replace(' · atrasado', '')}</p>
+                )}
                 {os.status === 'diagnostico' && !os.inspected && <p className="text-[13px] font-bold text-[#b51f1f]">Falta a vistoria de entrada</p>}
             </Link>
             {!info && (

@@ -82,6 +82,17 @@ class OsIntake
                 'checklist' => [],
             ]);
 
+            // diagnóstico cobrado (balcão, site ou bot): a OS já nasce com o item (por hora: o balcão ajusta as horas no fim)
+            $r = Agenda::rules();
+            if (($d['booking_kind'] ?? null) === 'diagnostico' && (float) $r['diag_price'] > 0) {
+                $os->items()->create([
+                    'type' => 'servico',
+                    'description' => $r['diag_mode'] === 'hora' ? 'Diagnóstico (hora)' : 'Taxa de diagnóstico',
+                    'quantity' => 1,
+                    'unit_price' => (float) $r['diag_price'],
+                ]);
+            }
+
             $via = ['balcao' => 'pelo balcão', 'site' => 'pelo site', 'bot' => 'pelo bot do WhatsApp'][$origin] ?? '';
             $os->logEvent($user, trim("OS aberta {$via}").($arrived ? ' · cliente já na oficina' : ''));
             if ($owner && $owner->id !== $client->id) {

@@ -32,7 +32,34 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        // Volta para a tela que a pessoa tentou abrir, mas só se o usuário que entrou tem acesso a ela
+        // (ex.: depois de sair da tela Usuários, o sócio entrava e caía num "403").
+        $intended = $request->session()->pull('url.intended');
+        if ($intended && ! $this->canOpen($request->user(), $intended)) {
+            $intended = null;
+        }
+
+        return redirect($intended ?: route('dashboard', absolute: false));
+    }
+
+    /** O perfil do usuário passa no "role:" da rota desse endereço? */
+    private function canOpen($user, string $url): bool
+    {
+        try {
+            $route = Route::getRoutes()->match(Request::create($url));
+        } catch (\Throwable) {
+            return false;
+        }
+        foreach ($route->gatherMiddleware() as $middleware) {
+            if (is_string($middleware) && str_starts_with($middleware, 'role:')) {
+                $roles = explode(',', substr($middleware, 5));
+                if ($user->role !== 'admin' && ! in_array($user->role, $roles, true)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
